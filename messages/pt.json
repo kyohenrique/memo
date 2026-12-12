@@ -69,6 +69,8 @@
 	"api_error_invalid_email": "Digite um e-mail válido.",
 	"api_error_password_too_short": "A senha precisa ter pelo menos {min} caracteres.",
 	"api_error_password_too_long": "A senha pode ter no máximo {max} caracteres.",
+	"api_error_note_too_long": "Uma nota pode ter no máximo {max} caracteres.",
+	"api_error_note_not_found": "Esta nota não existe mais.",
 	"api_error_network": "Não foi possível conectar. Confira sua internet e tente de novo.",
 	"api_error_unexpected": "Algo deu errado. Tente de novo."
 }

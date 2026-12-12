@@ -7,11 +7,14 @@ export type ApiErrorCode =
 	| 'INVALID_CREDENTIALS' // e-mail ou senha errados (de propósito, não diz qual dos dois)
 	| 'EMAIL_TAKEN' // já existe uma conta com esse e-mail
 	| 'UNAUTHORIZED' // precisa estar logado
-	| 'RATE_LIMITED'; // requisições demais: tentar de novo mais tarde
+	| 'RATE_LIMITED' // requisições demais: tentar de novo mais tarde
+	| 'NOTE_NOT_FOUND' // a nota não existe, não é desta pessoa ou não está no estado certo
+	| 'NOTE_CONFLICT'; // a nota mudou no servidor depois que foi carregada
 
-export type FieldErrorCode = 'INVALID_EMAIL' | 'PASSWORD_TOO_SHORT' | 'PASSWORD_TOO_LONG';
+export type FieldErrorCode =
+	'INVALID_EMAIL' | 'PASSWORD_TOO_SHORT' | 'PASSWORD_TOO_LONG' | 'NOTE_TOO_LONG';
 
-export type FieldErrors = Partial<Record<'email' | 'password', FieldErrorCode>>;
+export type FieldErrors = Partial<Record<'email' | 'password' | 'content', FieldErrorCode>>;
 
 /** Corpo de toda resposta de erro da API */
 export type ApiErrorBody = {

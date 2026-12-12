@@ -9,7 +9,26 @@ export type Note = {
 	deletedAt: Date | null;
 };
 
+/** Item da lista: só o que a tela mostra, sem o texto inteiro da nota */
+export type NoteSummary = {
+	id: string;
+	/** Primeira linha não vazia ('' = nota sem título) */
+	title: string;
+	/** Segunda linha não vazia */
+	preview: string;
+	updatedAt: Date;
+	deletedAt: Date | null;
+};
+
+export type NoteCounts = {
+	notes: number;
+	trash: number;
+};
+
 export const MAX_NOTE_LENGTH = 100_000;
+
+/** Notas há mais tempo que isso na lixeira são apagadas de vez */
+export const TRASH_RETENTION_DAYS = 30;
 
 /** As `count` primeiras linhas não vazias, sem espaços nas pontas. */
 function firstNonEmptyLines(content: string, count: number): string[] {
