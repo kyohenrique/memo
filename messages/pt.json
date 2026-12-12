@@ -85,6 +85,8 @@
 	"api_error_note_too_long": "Uma nota pode ter no máximo {max} caracteres.",
 	"api_error_note_not_found": "Esta nota não existe mais.",
 	"api_error_wrong_password": "Senha incorreta.",
+	"api_error_note_limit": "Você chegou ao limite de {max} notas. As notas da lixeira também contam, até serem apagadas de vez depois de {days} dias.",
+	"api_error_storage_limit": "Suas notas chegaram ao limite de {max} MB de texto. As notas da lixeira também contam, até serem apagadas de vez depois de {days} dias.",
 	"api_error_network": "Não foi possível conectar. Confira sua internet e tente de novo.",
 	"api_error_unexpected": "Algo deu errado. Tente de novo."
 }

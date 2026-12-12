@@ -25,7 +25,7 @@
 
 		if (result.ok) {
 			// Conta criada e sessão já aberta pelo servidor
-			await goto(resolve('/(app)'), { invalidateAll: true });
+			await goto(resolve('/(app)'), { refreshAll: true });
 			return;
 		}
 		error = result.error;

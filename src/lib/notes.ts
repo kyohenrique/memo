@@ -30,6 +30,18 @@ export const MAX_NOTE_LENGTH = 100_000;
 /** Notas há mais tempo que isso na lixeira são apagadas de vez */
 export const TRASH_RETENTION_DAYS = 30;
 
+// Limites de espaço por pessoa, contando também as notas da lixeira. Protegem o banco grátis
+// (1 GB para todo mundo) de uma conta que tente enchê-lo.
+
+/** Quantas notas uma pessoa pode ter */
+export const MAX_NOTES_PER_USER = 1000;
+
+/**
+ * Total de texto de todas as notas, em bytes (UTF-8): 5 MB. Em português dá quase 5 milhões
+ * de caracteres (letras sem acento ocupam 1 byte; as acentuadas, 2).
+ */
+export const MAX_STORAGE_BYTES = 5_000_000;
+
 /** As `count` primeiras linhas não vazias, sem espaços nas pontas. */
 function firstNonEmptyLines(content: string, count: number): string[] {
 	const lines: string[] = [];

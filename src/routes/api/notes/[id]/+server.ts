@@ -1,5 +1,6 @@
 import { apiError, readJson, requireUser } from '#lib/server/api.js';
-import { getNote, saveNote, trashNote } from '#lib/server/notes/queries.js';
+import { getNote, getStorageUsage, saveNote, trashNote } from '#lib/server/notes/queries.js';
+import { saveQuotaError } from '#lib/server/notes/quota.js';
 import { noteIdSchema, toNoteFieldErrors, updateNoteSchema } from '#lib/server/notes/validation.js';
 import type { RequestHandler } from './$types';
 
@@ -34,6 +35,10 @@ export const PUT: RequestHandler = async ({ locals, params, request }) => {
 	if (!parsed.success) {
 		return apiError(400, 'INVALID_INPUT', { fields: toNoteFieldErrors(parsed.error) });
 	}
+
+	// Limite de espaço por pessoa (diminuir o texto sempre pode)
+	const quotaError = saveQuotaError(await getStorageUsage(user.id, id.data), parsed.data.content);
+	if (quotaError) return apiError(403, quotaError);
 
 	const result = await saveNote(user.id, id.data, parsed.data.content, parsed.data.updatedAt);
 	switch (result.status) {

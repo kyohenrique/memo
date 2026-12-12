@@ -4,7 +4,7 @@
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AuthUser } from '#lib/auth.js';
-import { MAX_NOTE_LENGTH } from '#lib/notes.js';
+import { MAX_NOTE_LENGTH, MAX_NOTES_PER_USER, MAX_STORAGE_BYTES } from '#lib/notes.js';
 import { db } from '#lib/server/db/index.js';
 import { notes, rateLimits, users } from '#lib/server/db/schema.js';
 import { RATE_LIMITS } from '#lib/server/rate-limit.js';
@@ -422,5 +422,62 @@ describe('list and search', () => {
 		const api = apiAs(await newUser());
 		expect((await api.list('?trash=talvez')).status).toBe(400);
 		expect((await api.list(`?q=${'a'.repeat(201)}`)).status).toBe(400);
+	});
+});
+
+describe('storage limits', () => {
+	/** Enche a conta direto no banco: `count` notas com `length` letras "a" (1 byte cada) */
+	async function fill(userId: string, count: number, length: number, trashed = false) {
+		await db.execute(sql`
+			INSERT INTO notes (user_id, content, deleted_at)
+			SELECT ${userId}, repeat('a', ${length}::int), ${trashed ? sql`now()` : sql`NULL`}
+			FROM generate_series(1, ${count}::int)`);
+	}
+
+	it('refuses a new note after the limit of notes, counting the trash', async () => {
+		const user = await newUser();
+		const api = apiAs(user);
+		await fill(user.id, MAX_NOTES_PER_USER - 2, 0);
+		await fill(user.id, 1, 1, true);
+
+		expect((await api.create({})).status).toBe(201);
+		const refused = await api.create({});
+		expect(refused.status).toBe(403);
+		expect(await refused.json()).toEqual({ error: 'NOTE_LIMIT_REACHED' });
+	});
+
+	it('counts bytes, not characters, and the trash too', async () => {
+		const user = await newUser();
+		const api = apiAs(user);
+		// 49 notas de 100.000 bytes, uma delas na lixeira: 4.900.000 bytes
+		await fill(user.id, 48, 100_000);
+		await fill(user.id, 1, 100_000, true);
+
+		// "é" ocupa 2 bytes: 50.000 caracteres = 100.000 bytes, e a conta chega a 5.000.000
+		const accents = await createNoteAs(api, 'é'.repeat(50_000));
+		expect(4_900_000 + 100_000).toBe(MAX_STORAGE_BYTES);
+
+		const refused = await api.create({ content: 'a' });
+		expect(refused.status).toBe(403);
+		expect(await refused.json()).toEqual({ error: 'STORAGE_LIMIT_REACHED' });
+		// Nota vazia ainda cabe: não ocupa nenhum byte
+		expect((await api.create({})).status).toBe(201);
+
+		// Crescer passa do limite; diminuir sempre pode
+		const grow = await api.save(accents.id, {
+			content: 'é'.repeat(50_000) + 'a',
+			updatedAt: accents.updatedAt
+		});
+		expect(grow.status).toBe(403);
+		expect(await grow.json()).toEqual({ error: 'STORAGE_LIMIT_REACHED' });
+
+		const shrink = await api.save(accents.id, {
+			content: 'é'.repeat(49_999),
+			updatedAt: accents.updatedAt
+		});
+		expect(shrink.status).toBe(200);
+		// Liberou 2 bytes: agora cabe uma nota com 2 letras
+		expect((await api.create({ content: 'ab' })).status).toBe(201);
+		expect((await api.create({ content: 'a' })).status).toBe(403);
 	});
 });

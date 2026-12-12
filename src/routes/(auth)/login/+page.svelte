@@ -27,7 +27,7 @@
 
 		if (result.ok) {
 			// O servidor já gravou o cookie da sessão: é só abrir o app
-			await goto(resolve('/(app)'), { invalidateAll: true });
+			await goto(resolve('/(app)'), { refreshAll: true });
 			return;
 		}
 		error = result.error;

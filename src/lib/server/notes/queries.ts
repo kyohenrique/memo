@@ -104,6 +104,36 @@ export async function listNotes(
 	};
 }
 
+export type StorageUsage = {
+	/** Quantas notas a pessoa tem, inclusive na lixeira */
+	notes: number;
+	/** Bytes de texto de todas as notas da pessoa, menos a nota `noteId` */
+	otherBytes: number;
+	/** Bytes de texto da nota `noteId` (0 se não foi pedida ou não existe) */
+	noteBytes: number;
+};
+
+/**
+ * Espaço que a pessoa já ocupa (para conferir os limites antes de criar ou salvar).
+ * `octet_length` lê só o tamanho guardado junto com o texto, sem ler nem descompactar o
+ * texto em si: é barato mesmo com notas grandes. Já `char_length` precisaria ler tudo.
+ */
+export async function getStorageUsage(
+	userId: string,
+	noteId: string | null = null
+): Promise<StorageUsage> {
+	const bytes = sql`octet_length(${notes.content})`;
+	const [usage] = await db
+		.select({
+			notes: sql<number>`count(*)::int`,
+			otherBytes: sql<number>`coalesce(sum(${bytes}) FILTER (WHERE ${notes.id} IS DISTINCT FROM ${noteId}), 0)::int`,
+			noteBytes: sql<number>`coalesce(sum(${bytes}) FILTER (WHERE ${notes.id} = ${noteId}), 0)::int`
+		})
+		.from(notes)
+		.where(eq(notes.userId, userId));
+	return usage ?? { notes: 0, otherBytes: 0, noteBytes: 0 };
+}
+
 export async function createNote(userId: string, content: string): Promise<Note> {
 	const [note] = await db.insert(notes).values({ userId, content }).returning(noteColumns);
 	if (!note) throw new Error('insert returned no row');

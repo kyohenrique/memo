@@ -10,7 +10,9 @@ export type ApiErrorCode =
 	| 'RATE_LIMITED' // requisições demais: tentar de novo mais tarde
 	| 'NOTE_NOT_FOUND' // a nota não existe, não é desta pessoa ou não está no estado certo
 	| 'NOTE_CONFLICT' // a nota mudou no servidor depois que foi carregada
-	| 'WRONG_PASSWORD'; // a senha de confirmação (ao excluir a conta) não confere
+	| 'WRONG_PASSWORD' // a senha de confirmação (ao excluir a conta) não confere
+	| 'NOTE_LIMIT_REACHED' // a pessoa já tem o máximo de notas (contando a lixeira)
+	| 'STORAGE_LIMIT_REACHED'; // o texto de todas as notas passaria do limite de espaço
 
 export type FieldErrorCode =
 	'INVALID_EMAIL' | 'PASSWORD_TOO_SHORT' | 'PASSWORD_TOO_LONG' | 'NOTE_TOO_LONG';

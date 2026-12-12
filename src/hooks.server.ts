@@ -45,4 +45,29 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 		);
 	});
 
-export const handle: Handle = sequence(handleAuth, handleParaglide);
+// Cabeçalhos de segurança em toda resposta do servidor (páginas e API). O HTTPS obrigatório
+// (Strict-Transport-Security) a Vercel já manda sozinha.
+const handleSecurityHeaders: Handle = async ({ event, resolve }) => {
+	const response = await resolve(event);
+	const headers = response.headers;
+
+	// Nenhum outro site pode mostrar o Memo dentro de uma moldura (<iframe>). Sem isso, um site
+	// poderia pôr o Memo invisível por cima de um botão dele e "roubar" cliques (clickjacking).
+	// O X-Frame-Options faz o mesmo, para navegadores antigos.
+	headers.set('content-security-policy', "frame-ancestors 'none'");
+	headers.set('x-frame-options', 'DENY');
+	// O navegador usa só o tipo declarado no content-type, sem tentar adivinhar pelo conteúdo
+	headers.set('x-content-type-options', 'nosniff');
+	// Ao seguir um link para outro site, ele fica sabendo só o domínio, nunca o endereço da nota
+	headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+
+	// Respostas com dados da pessoa (a API e os dados das páginas, como o e-mail): nada fica
+	// guardado em cache, nem no navegador (num computador compartilhado) nem no caminho.
+	// Sem isso, a Vercel manda "public, max-age=0, must-revalidate".
+	if (event.url.pathname.startsWith('/api/') || event.isDataRequest) {
+		headers.set('cache-control', 'private, no-store');
+	}
+	return response;
+};
+
+export const handle: Handle = sequence(handleSecurityHeaders, handleAuth, handleParaglide);

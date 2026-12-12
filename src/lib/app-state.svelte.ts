@@ -39,7 +39,7 @@ export class AppState {
 		if (error.code === 'UNAUTHORIZED') {
 			// Sessão vencida ou encerrada em outro lugar. O texto não salvo fica no rascunho local.
 			this.#leaving = true;
-			void goto(resolve('/(auth)/login'), { invalidateAll: true });
+			void goto(resolve('/(auth)/login'), { refreshAll: true });
 			return;
 		}
 		this.toasts.show(errorMessage(error), {
@@ -117,7 +117,7 @@ export class AppState {
 		// Num computador compartilhado, os rascunhos não ficam para a próxima pessoa.
 		// Se algo não pôde ser salvo, eles ficam: perder texto seria pior.
 		if (saved) removeAllDrafts(this.user.id);
-		await goto(resolve('/(auth)/login'), { invalidateAll: true });
+		await goto(resolve('/(auth)/login'), { refreshAll: true });
 	}
 
 	/**

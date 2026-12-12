@@ -1,5 +1,6 @@
 import { apiError, readJson, requireUser } from '#lib/server/api.js';
-import { createNote, listNotes } from '#lib/server/notes/queries.js';
+import { createNote, getStorageUsage, listNotes } from '#lib/server/notes/queries.js';
+import { createQuotaError } from '#lib/server/notes/quota.js';
 import {
 	createNoteSchema,
 	listQuerySchema,
@@ -37,6 +38,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	if (!parsed.success) {
 		return apiError(400, 'INVALID_INPUT', { fields: toNoteFieldErrors(parsed.error) });
 	}
+
+	// Limite de notas e de espaço por pessoa: 403, como "não pode", e não 400 (o pedido está certo)
+	const quotaError = createQuotaError(await getStorageUsage(user.id), parsed.data.content);
+	if (quotaError) return apiError(403, quotaError);
 
 	const note = await createNote(user.id, parsed.data.content);
 	return Response.json({ note }, { status: 201 });
