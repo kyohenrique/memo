@@ -45,5 +45,11 @@
 		"typescript-eslint": "^8.72.2",
 		"vite": "^8.3.8",
 		"vitest": "^5.1.0"
+	},
+	"dependencies": {
+		"@fontsource-variable/inter": "^5.3.1",
+		"@fontsource-variable/literata": "^5.3.1",
+		"@lucide/svelte": "^1.91.0",
+		"bits-ui": "^2.24.1"
 	}
 }

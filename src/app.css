@@ -1,0 +1,142 @@
+/*
+ * Design system do Memo: variáveis globais.
+ * Componentes usam só estas variáveis (nada de cor ou tamanho solto).
+ *
+ * Tema: cada cor é definida uma vez com light-dark(claro, escuro).
+ * O valor usado depende de `color-scheme`:
+ *   - padrão: "light dark" → segue o sistema;
+ *   - <html data-theme="light|dark"> → escolha manual (salva no navegador).
+ */
+:root {
+	color-scheme: light dark;
+
+	/* Cores */
+	--color-bg: light-dark(#ffffff, #161615);
+	--color-sidebar: light-dark(#f5f5f3, #1d1d1b);
+	--color-surface: light-dark(#ffffff, #232321); /* menus e janelas */
+	--color-border: light-dark(#e2e2dd, #30302c);
+	--color-hover: light-dark(#eeeeea, #252523);
+	--color-selected: light-dark(#e8e8e4, #2a2a27);
+	--color-text: light-dark(#1c1c1a, #edede9);
+	--color-text-secondary: light-dark(#66665f, #a3a39c);
+	--color-note-text: light-dark(#262624, #e4e4df);
+	--color-accent: #6b4fd8; /* fundo de botões; texto branco */
+	--color-accent-hover: #5a3fc4;
+	--color-on-accent: #ffffff;
+	--color-accent-text: light-dark(#6b4fd8, #a594f9); /* textos, links e foco em roxo */
+	--color-saved: #3a9d63;
+	--color-unsaved: #c98a1b;
+	--color-danger: #b3261e;
+	--color-danger-hover: #8c1d18;
+	--color-danger-text: light-dark(#b3261e, #ff8a80);
+	--color-overlay: rgb(0 0 0 / 0.45);
+	--shadow-popover: 0 8px 24px rgb(0 0 0 / 0.16);
+
+	/* Tipografia */
+	--font-ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-note: 'Literata Variable', Georgia, 'Times New Roman', serif;
+	--text-sm: 13px;
+	--text-md: 14px;
+	--text-lg: 17px;
+	--weight-regular: 400;
+	--weight-medium: 500;
+	--weight-semibold: 600;
+	--note-size: 19px;
+	--note-line-height: 1.75;
+	--note-width: 680px;
+
+	/* Formas */
+	--radius: 10px;
+	--radius-card: 16px;
+	--touch-target: 44px;
+
+	/* Espaçamentos (múltiplos de 4px) */
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-8: 32px;
+	--space-10: 40px;
+	--space-12: 48px;
+	--space-16: 64px;
+
+	/* Layout */
+	--sidebar-width: 300px;
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+/* Celular (mesmo ponto de quebra usado nos componentes: 768px) */
+@media (max-width: 767px) {
+	:root {
+		--radius: 12px;
+		--note-size: 18px;
+	}
+}
+
+/* Base */
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	font-family: var(--font-ui);
+	font-size: var(--text-md);
+	font-weight: var(--weight-regular);
+	line-height: 1.5;
+	color: var(--color-text);
+	background: var(--color-bg);
+	-webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+h1,
+h2,
+h3,
+p {
+	margin: 0;
+}
+
+a {
+	color: var(--color-accent-text);
+}
+
+:focus-visible {
+	outline: 2px solid var(--color-accent-text);
+	outline-offset: 2px;
+}
+
+/* Quem pede menos movimento não vê animações nem transições */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
