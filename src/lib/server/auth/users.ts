@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { eq, like, or, sql } from 'drizzle-orm';
 import type { AuthUser } from '#lib/auth.js';
 import { db } from '#lib/server/db/index.js';
-import { users } from '#lib/server/db/schema.js';
+import { rateLimits, users } from '#lib/server/db/schema.js';
 
 /**
  * Cria a conta. Devolve `null` se o e-mail já está em uso.
@@ -25,4 +25,34 @@ export async function getUserByEmail(
 		.from(users)
 		.where(eq(users.email, email));
 	return user ?? null;
+}
+
+export async function getPasswordHash(userId: string): Promise<string | null> {
+	const [user] = await db
+		.select({ passwordHash: users.passwordHash })
+		.from(users)
+		.where(eq(users.id, userId));
+	return user?.passwordHash ?? null;
+}
+
+/**
+ * Exclui a conta e tudo o que é da pessoa, numa transação só (`db.batch`).
+ * - Sessões e notas: o banco apaga sozinho, por causa do `ON DELETE CASCADE` nas chaves
+ *   estrangeiras que apontam para `users`.
+ * - Contadores de limite de requisições: não têm chave estrangeira (a chave é um texto),
+ *   então são apagados aqui. Os da pessoa terminam com o id dela (`api:<id>`,
+ *   `save:<id>`...) e os de login começam com o e-mail (`login:<e-mail>:<ip>`).
+ */
+export async function deleteUser(user: AuthUser): Promise<void> {
+	await db.batch([
+		db
+			.delete(rateLimits)
+			.where(
+				or(
+					like(rateLimits.key, `%:${user.id}`),
+					sql`starts_with(${rateLimits.key}, ${`login:${user.email}:`})`
+				)
+			),
+		db.delete(users).where(eq(users.id, user.id))
+	]);
 }

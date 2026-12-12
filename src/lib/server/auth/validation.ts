@@ -32,3 +32,9 @@ export function toFieldErrors(error: z.ZodError): FieldErrors {
 	}
 	return fields;
 }
+
+// Excluir a conta: como no login, o tamanho mínimo não é conferido (senha curta é só uma
+// senha errada)
+export const deleteAccountSchema = z.object({
+	password: z.string().max(PASSWORD_MAX_LENGTH)
+});

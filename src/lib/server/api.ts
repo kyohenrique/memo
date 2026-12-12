@@ -23,7 +23,8 @@ export function rateLimitedResponse(retryAfterSeconds: number): Response {
 /** Limites que valem por usuário, e o prefixo da chave de cada um na tabela rate_limits */
 const USER_LIMITS = {
 	api: { rule: RATE_LIMITS.api, prefix: 'api' },
-	saveNote: { rule: RATE_LIMITS.saveNote, prefix: 'save' }
+	saveNote: { rule: RATE_LIMITS.saveNote, prefix: 'save' },
+	deleteAccount: { rule: RATE_LIMITS.deleteAccount, prefix: 'delete-account' }
 };
 
 /**

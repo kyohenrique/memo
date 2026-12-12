@@ -9,7 +9,8 @@ export type ApiErrorCode =
 	| 'UNAUTHORIZED' // precisa estar logado
 	| 'RATE_LIMITED' // requisições demais: tentar de novo mais tarde
 	| 'NOTE_NOT_FOUND' // a nota não existe, não é desta pessoa ou não está no estado certo
-	| 'NOTE_CONFLICT'; // a nota mudou no servidor depois que foi carregada
+	| 'NOTE_CONFLICT' // a nota mudou no servidor depois que foi carregada
+	| 'WRONG_PASSWORD'; // a senha de confirmação (ao excluir a conta) não confere
 
 export type FieldErrorCode =
 	'INVALID_EMAIL' | 'PASSWORD_TOO_SHORT' | 'PASSWORD_TOO_LONG' | 'NOTE_TOO_LONG';

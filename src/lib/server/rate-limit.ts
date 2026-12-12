@@ -22,6 +22,8 @@ export const RATE_LIMITS = {
 	signup: { limit: 5, windowMs: HOUR_MS },
 	/** chave: usuário */
 	saveNote: { limit: 30, windowMs: MINUTE_MS },
+	/** chave: usuário. Igual ao login: a senha também é conferida aqui */
+	deleteAccount: { limit: 5, windowMs: 15 * MINUTE_MS },
 	/** chave: usuário (demais rotas) */
 	api: { limit: 100, windowMs: MINUTE_MS }
 } satisfies Record<string, RateLimitRule>;

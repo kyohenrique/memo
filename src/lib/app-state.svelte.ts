@@ -1,5 +1,5 @@
 // Estado compartilhado da área logada: a lista, os avisos, a nota aberta e as ações que
-// envolvem mais de uma parte da tela (criar, mover para a lixeira, restaurar, sair).
+// envolvem mais de uma parte da tela (criar, mover para a lixeira, restaurar, sair, excluir a conta).
 // Chega aos componentes por contexto (createContext), não por uma variável global.
 import { createContext } from 'svelte';
 import { goto } from '$app/navigation';
@@ -12,6 +12,7 @@ import type { NoteEditor } from './note-editor.svelte.js';
 import { createNote, restoreNote, trashNote } from './notes-api.js';
 import { NotesStore } from './notes-store.svelte.js';
 import { m } from './paraglide/messages.js';
+import { waitForAllPendingSaves } from './pending-saves.js';
 import { Toasts } from './toasts.svelte.js';
 
 export class AppState {
@@ -117,6 +118,31 @@ export class AppState {
 		// Se algo não pôde ser salvo, eles ficam: perder texto seria pior.
 		if (saved) removeAllDrafts(this.user.id);
 		await goto(resolve('/(auth)/login'), { invalidateAll: true });
+	}
+
+	/**
+	 * Exclui a conta (a API confere a senha). Devolve o erro para a janela mostrar, ou `null`
+	 * se deu certo: aí a página já foi para o login.
+	 */
+	async deleteAccount(password: string): Promise<ClientError | null> {
+		const userId = this.user.id;
+		const result = await apiRequest(resolve('/api/account'), 'DELETE', { password });
+		if (!result.ok) {
+			// Sessão vencida: vai para o login (e a janela some junto com a tela)
+			if (result.error.code === 'UNAUTHORIZED') this.reportError(result.error);
+			return result.error;
+		}
+
+		// A conta não existe mais: não há o que salvar, e os erros não viram mais avisos
+		this.#leaving = true;
+		if (this.activeEditor) this.activeEditor.removed = true;
+		await goto(resolve('/(auth)/login'), { invalidateAll: true });
+
+		// Só depois de a tela da nota fechar (ela grava o rascunho ao sair) e de terminar algum
+		// salvamento que estava no caminho: nenhum texto da conta excluída fica no navegador
+		await waitForAllPendingSaves();
+		removeAllDrafts(userId);
+		return null;
 	}
 }
 

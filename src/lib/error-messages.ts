@@ -33,6 +33,8 @@ export function errorMessage(error: ClientError): string {
 			return m.api_error_rate_limited();
 		case 'NOTE_NOT_FOUND':
 			return m.api_error_note_not_found();
+		case 'WRONG_PASSWORD':
+			return m.api_error_wrong_password();
 		case 'NETWORK_ERROR':
 			return m.api_error_network();
 		default:

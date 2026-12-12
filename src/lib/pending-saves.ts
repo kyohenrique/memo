@@ -15,3 +15,8 @@ export function trackSave(noteId: string, save: Promise<unknown>): void {
 export async function waitForPendingSave(noteId: string): Promise<void> {
 	await pendingSaves.get(noteId);
 }
+
+/** Espera todos os salvamentos em andamento terminarem (deu certo ou não) */
+export async function waitForAllPendingSaves(): Promise<void> {
+	await Promise.allSettled(pendingSaves.values());
+}
