@@ -1,0 +1,8 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"app_name": "Memo",
+	"home_tagline": "A minimalist notepad. Open it and write.",
+	"language_label": "Language",
+	"language_en": "English",
+	"language_pt": "Português"
+}
