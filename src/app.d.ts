@@ -12,7 +12,11 @@ declare global {
 			session: Session | null;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		/** Informação que o `goto` leva para a próxima página, sem aparecer no endereço */
+		interface PageState {
+			/** A conta acabou de ser excluída: o login mostra um aviso */
+			accountDeleted?: boolean;
+		}
 		// interface Platform {}
 	}
 }

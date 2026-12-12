@@ -1,6 +1,8 @@
 <script lang="ts">
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { apiRequest, type ClientError } from '#lib/api-client.js';
 	import { PASSWORD_MAX_LENGTH } from '#lib/auth.js';
 	import Button from '#lib/components/Button.svelte';
@@ -39,6 +41,14 @@
 
 <h1 class="title">{m.auth_login_title()}</h1>
 
+<!-- Logo depois de excluir a conta. Vem do page.state do goto: some ao recarregar a página -->
+{#if page.state.accountDeleted}
+	<p class="notice" role="status">
+		<CircleCheck size={18} color="var(--color-saved)" aria-hidden="true" />
+		{m.auth_account_deleted()}
+	</p>
+{/if}
+
 <form class="form" onsubmit={handleSubmit}>
 	<TextField label={m.auth_email_label()} type="email" name="email" autocomplete="email" required />
 	<TextField
@@ -67,6 +77,16 @@
 		font-size: var(--text-lg);
 		font-weight: var(--weight-semibold);
 		text-align: center;
+	}
+
+	.notice {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius);
+		background: var(--color-hover);
+		font-size: var(--text-sm);
 	}
 
 	.form {

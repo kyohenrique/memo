@@ -15,6 +15,7 @@
 	"auth_no_account": "Não tem uma conta?",
 	"auth_go_signup": "Crie uma",
 	"auth_have_account": "Já tem uma conta?",
+	"auth_account_deleted": "Sua conta foi excluída.",
 	"auth_go_login": "Entrar",
 	"notes_new": "Nova nota",
 	"search_label": "Buscar notas",

@@ -15,6 +15,7 @@
 	"auth_no_account": "Don't have an account?",
 	"auth_go_signup": "Create one",
 	"auth_have_account": "Already have an account?",
+	"auth_account_deleted": "Your account has been deleted.",
 	"auth_go_login": "Log in",
 	"notes_new": "New note",
 	"search_label": "Search notes",

@@ -136,7 +136,9 @@ export class AppState {
 		// A conta não existe mais: não há o que salvar, e os erros não viram mais avisos
 		this.#leaving = true;
 		if (this.activeEditor) this.activeEditor.removed = true;
-		await goto(resolve('/(auth)/login'), { invalidateAll: true });
+		// O aviso "Sua conta foi excluída" vai pelo page.state: não aparece no endereço e some
+		// ao recarregar a página
+		await goto(resolve('/(auth)/login'), { refreshAll: true, state: { accountDeleted: true } });
 
 		// Só depois de a tela da nota fechar (ela grava o rascunho ao sair) e de terminar algum
 		// salvamento que estava no caminho: nenhum texto da conta excluída fica no navegador
