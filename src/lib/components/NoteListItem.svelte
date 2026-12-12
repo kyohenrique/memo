@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { formatFullDate, formatListDate } from '#lib/format.js';
-	import { getNotePreview, getNoteTitle, type Note } from '#lib/notes.js';
+	import type { NoteSummary } from '#lib/notes.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	type Props = {
-		note: Note;
+		note: NoteSummary;
 		/** Data mostrada na lista (última edição, ou quando foi para a lixeira) */
 		date: Date;
 		inTrash: boolean;
@@ -16,29 +16,25 @@
 	let { note, date, inTrash, selected }: Props = $props();
 
 	const locale = getLocale();
-	const title = $derived(getNoteTitle(note.content));
-	const preview = $derived(getNotePreview(note.content));
 </script>
 
-<li>
-	<a
-		class={['item', { selected }]}
-		href={inTrash
-			? resolve('/(app)/trash/[id]', { id: note.id })
-			: resolve('/(app)/notes/[id]', { id: note.id })}
-		aria-current={selected ? 'page' : undefined}
-	>
-		<span class="row">
-			<span class={['title', { untitled: !title }]}>{title || m.note_untitled()}</span>
-			<time class="date" datetime={date.toISOString()} title={formatFullDate(date, locale)}>
-				{formatListDate(date, locale)}
-			</time>
-		</span>
-		{#if preview}
-			<span class="preview">{preview}</span>
-		{/if}
-	</a>
-</li>
+<a
+	class={['item', { selected }]}
+	href={inTrash
+		? resolve('/(app)/trash/[id]', { id: note.id })
+		: resolve('/(app)/notes/[id]', { id: note.id })}
+	aria-current={selected ? 'page' : undefined}
+>
+	<span class="row">
+		<span class={['title', { untitled: !note.title }]}>{note.title || m.note_untitled()}</span>
+		<time class="date" datetime={date.toISOString()} title={formatFullDate(date, locale)}>
+			{formatListDate(date, locale)}
+		</time>
+	</span>
+	{#if note.preview}
+		<span class="preview">{note.preview}</span>
+	{/if}
+</a>
 
 <style>
 	.item {

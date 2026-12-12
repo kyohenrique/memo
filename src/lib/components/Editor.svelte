@@ -2,13 +2,20 @@
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash from '@lucide/svelte/icons/trash';
+	import { onMount, untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fade, slide } from 'svelte/transition';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { getApp } from '#lib/app-state.svelte.js';
 	import { formatFullDate, formatNumber, formatRelativeTime, pluralForm } from '#lib/format.js';
-	import { countWords, MAX_NOTE_LENGTH, type Note } from '#lib/notes.js';
+	import { NoteEditor } from '#lib/note-editor.svelte.js';
+	import { countWords, getNoteTitle, MAX_NOTE_LENGTH, type Note } from '#lib/notes.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Button from './Button.svelte';
-	import StatusIndicator, { type SaveStatus } from './StatusIndicator.svelte';
+	import ConflictDialog from './ConflictDialog.svelte';
+	import StatusIndicator from './StatusIndicator.svelte';
 
 	type Props = {
 		note: Note;
@@ -18,25 +25,95 @@
 
 	let { note, inTrash = false }: Props = $props();
 
+	const app = getApp();
 	const locale = getLocale();
 
-	// Texto em edição: começa igual ao da nota e muda conforme a pessoa digita.
-	// Um $derived com `let` aceita novos valores (Svelte 5.25+) e volta ao texto
-	// da nota sozinho quando a nota muda (troca de nota).
-	let content = $derived(note.content);
+	// Uma instância por nota: a página recria o Editor quando a nota muda ({#key}).
+	// Por isso `note` é lido uma vez só, aqui (o untrack deixa isso explícito).
+	const editor = untrack(
+		() =>
+			new NoteEditor(note, {
+				userId: app.user.id,
+				onSaved: (saved) => app.notes.applySaved(saved),
+				onError: (error, retry) => app.reportError(error, retry)
+			})
+	);
 
-	const status: SaveStatus = $derived(content === note.content ? 'saved' : 'unsaved');
-	const words = $derived(countWords(content));
+	/** Uma ação (lixeira, restaurar, conflito) está em andamento */
+	let busy = $state(false);
+
+	const title = $derived(getNoteTitle(editor.content) || m.note_untitled());
+	const words = $derived(countWords(editor.content));
 	const wordCount = $derived(
 		pluralForm(words, locale) === 'one'
 			? m.word_count_one({ count: formatNumber(words, locale) })
 			: m.word_count_other({ count: formatNumber(words, locale) })
 	);
-	const edited = $derived(m.editor_edited({ time: formatRelativeTime(note.updatedAt, locale) }));
+	const edited = $derived(m.editor_edited({ time: formatRelativeTime(editor.version, locale) }));
+	const duration = $derived(prefersReducedMotion.current ? 0 : 150);
 
 	// ⌘S no Mac e no iPad/iPhone; Ctrl+S nos demais
 	const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘S' : 'Ctrl+S';
+
+	onMount(() => {
+		if (inTrash) return;
+		app.activeEditor = editor;
+		return () => {
+			if (app.activeEditor === editor) app.activeEditor = null;
+			editor.dispose();
+			if (editor.blank && !editor.removed) void app.discardBlankNote(editor.id);
+		};
+	});
+
+	// Trocar de nota, de aba ou de página: salva antes (o salvamento continua sozinho)
+	beforeNavigate(() => {
+		if (!inTrash) void editor.save();
+	});
+
+	function handleKeydown(event: KeyboardEvent) {
+		if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+			event.preventDefault(); // sem isso, o navegador abriria "Salvar página como"
+			if (!inTrash) void editor.save();
+		}
+	}
+
+	// Aba indo para o fundo (outro app no celular, janela minimizada): grava o rascunho e salva
+	function handleVisibilityChange() {
+		if (document.visibilityState === 'hidden' && !inTrash) {
+			editor.writeDraftNow();
+			void editor.save();
+		}
+	}
+
+	// Fechar ou recarregar com alteração pendente: o navegador pergunta antes de sair
+	function handleBeforeUnload(event: BeforeUnloadEvent) {
+		if (inTrash || (!editor.dirty && !editor.saving)) return;
+		editor.writeDraftNow();
+		event.preventDefault();
+	}
+
+	async function run(action: () => Promise<void>) {
+		busy = true;
+		await action();
+		busy = false;
+	}
+
+	// Nota vazia (por exemplo, recém-criada): o cursor já começa no texto
+	function focusWhenEmpty(textarea: HTMLTextAreaElement) {
+		if (!inTrash && textarea.value === '') textarea.focus();
+	}
 </script>
+
+<svelte:head>
+	<title>{title} · {m.app_name()}</title>
+</svelte:head>
+
+<svelte:window
+	onkeydown={handleKeydown}
+	onbeforeunload={handleBeforeUnload}
+	onpagehide={() => editor.writeDraftNow()}
+/>
+<svelte:document onvisibilitychange={handleVisibilityChange} />
 
 <div class="editor">
 	<header class="toolbar">
@@ -45,23 +122,29 @@
 			{inTrash ? m.trash_title() : m.notes_title()}
 		</a>
 
-		<p class="edited" title={formatFullDate(note.updatedAt, locale)}>{edited}</p>
+		<p class="edited" title={formatFullDate(editor.version, locale)}>{edited}</p>
 
 		<div class="actions">
 			{#if inTrash}
 				<span class="badge">{m.editor_in_trash()}</span>
-				<Button variant="primary">
+				<Button
+					variant="primary"
+					disabled={busy}
+					onclick={() => run(() => app.restoreNote(editor.id))}
+				>
 					<RotateCcw size={16} />
 					{m.editor_restore()}
 				</Button>
 			{:else}
-				<StatusIndicator {status} />
-				<Button variant="primary">{m.editor_save()}</Button>
+				<StatusIndicator status={editor.status} />
+				<Button variant="primary" onclick={() => void editor.save()}>{m.editor_save()}</Button>
 				<Button
 					variant="ghost"
 					iconOnly
+					disabled={busy}
 					aria-label={m.editor_move_to_trash()}
 					title={m.editor_move_to_trash()}
+					onclick={() => run(() => app.trashNote(editor))}
 				>
 					<Trash size={18} />
 				</Button>
@@ -69,16 +152,29 @@
 		</div>
 	</header>
 
-	<!-- {#key}: ao trocar de nota, recria só o textarea (a rolagem volta ao topo) -->
-	{#key note.id}
-		<textarea
-			class="text"
-			bind:value={content}
-			readonly={inTrash}
-			maxlength={MAX_NOTE_LENGTH}
-			aria-label={m.editor_label()}
-			placeholder={m.editor_placeholder()}></textarea>
-	{/key}
+	{#if editor.draft}
+		<div class="draft" transition:slide={{ duration }}>
+			<p>{m.draft_text({ time: formatRelativeTime(editor.draft.savedAt, locale) })}</p>
+			<div class="draft-actions">
+				<Button variant="ghost" onclick={() => editor.discardDraft()}>{m.draft_discard()}</Button>
+				<Button variant="secondary" onclick={() => editor.recoverDraft()}>
+					{m.draft_recover()}
+				</Button>
+			</div>
+		</div>
+	{/if}
+
+	<!-- Ao trocar de nota, o texto novo entra com um fade rápido -->
+	<textarea
+		class="text"
+		bind:value={editor.content}
+		oninput={() => editor.changed()}
+		readonly={inTrash}
+		maxlength={MAX_NOTE_LENGTH}
+		aria-label={m.editor_label()}
+		placeholder={m.editor_placeholder()}
+		in:fade|global={{ duration }}
+		{@attach focusWhenEmpty}></textarea>
 
 	<footer class="footer">
 		<span>{wordCount}</span>
@@ -88,6 +184,15 @@
 		{/if}
 	</footer>
 </div>
+
+{#if !inTrash}
+	<ConflictDialog
+		open={editor.conflict}
+		{busy}
+		onKeepMine={() => run(() => editor.keepMine())}
+		onLoadServer={() => run(() => editor.loadFromServer())}
+	/>
+{/if}
 
 <style>
 	.editor {
@@ -129,6 +234,27 @@
 		padding: 0 var(--space-2);
 		font-size: var(--text-sm);
 		color: var(--color-text-secondary);
+	}
+
+	/* Aviso de rascunho: uma faixa discreta acima do texto */
+	.draft {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-4);
+		margin: 0 var(--space-6);
+		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+		border: 1px solid var(--color-border);
+		border-left: 3px solid var(--color-unsaved);
+		border-radius: var(--radius);
+		background: var(--color-sidebar);
+		font-size: var(--text-sm);
+	}
+
+	.draft-actions {
+		display: flex;
+		gap: var(--space-1);
 	}
 
 	/*
@@ -204,6 +330,10 @@
 
 		.edited-mobile {
 			display: inline;
+		}
+
+		.draft {
+			margin: 0 var(--space-4);
 		}
 
 		.text {

@@ -5,10 +5,11 @@
 	import Search from '@lucide/svelte/icons/search';
 	import SearchX from '@lucide/svelte/icons/search-x';
 	import Trash from '@lucide/svelte/icons/trash';
-	import { goto } from '$app/navigation';
+	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
-	import { apiRequest } from '#lib/api-client.js';
-	import { noteMatches, type Note } from '#lib/notes.js';
+	import { getApp } from '#lib/app-state.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import AccountMenu from './AccountMenu.svelte';
 	import Button from './Button.svelte';
@@ -18,44 +19,42 @@
 	import ThemeToggle from './ThemeToggle.svelte';
 
 	type Props = {
-		notes: Note[];
 		email: string;
 		view: 'notes' | 'trash';
 		selectedId?: string;
 	};
 
-	let { notes, email, view, selectedId }: Props = $props();
+	let { email, view, selectedId }: Props = $props();
 
-	let query = $state('');
+	const app = getApp();
+	const notes = app.notes;
 
-	// Notas ativas: mais recente primeiro (última edição)
-	const activeNotes = $derived(
-		notes
-			.filter((note) => note.deletedAt === null)
-			.toSorted((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-	);
+	/** O que está escrito no campo (a busca em si espera a pessoa parar de digitar) */
+	let search = $state('');
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	let creating = $state(false);
 
-	// Lixeira: apagada mais recentemente primeiro
-	const trashedNotes = $derived(
-		notes
-			.filter((note) => note.deletedAt !== null)
-			.toSorted((a, b) => (b.deletedAt?.getTime() ?? 0) - (a.deletedAt?.getTime() ?? 0))
-	);
+	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
+	// Logo depois de trocar de aba, os itens carregados ainda são da outra: não mostra
+	const ready = $derived(notes.itemsAreTrash === (view === 'trash'));
 
-	const viewNotes = $derived(view === 'trash' ? trashedNotes : activeNotes);
-	const visibleNotes = $derived(viewNotes.filter((note) => noteMatches(note, query)));
+	// Busca no servidor 300 ms depois da última tecla (não uma requisição por letra)
+	function handleSearch() {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(() => (notes.query = search.trim()), 300);
+	}
 
-	// Encerra a sessão no servidor (que também apaga o cookie) e volta para o login
-	async function logout() {
-		await apiRequest(resolve('/api/auth/logout'), 'POST');
-		await goto(resolve('/(auth)/login'), { invalidateAll: true });
+	async function createNote() {
+		creating = true;
+		await app.createNote();
+		creating = false;
 	}
 </script>
 
 <aside class="sidebar">
 	<header class="header">
 		<h1 class="brand">{m.app_name()}</h1>
-		<Button variant="primary">
+		<Button variant="primary" disabled={creating} onclick={createNote}>
 			<Plus size={18} />
 			{m.notes_new()}
 		</Button>
@@ -65,7 +64,8 @@
 		<Search size={16} />
 		<input
 			type="search"
-			bind:value={query}
+			bind:value={search}
+			oninput={handleSearch}
 			placeholder={m.search_label()}
 			aria-label={m.search_label()}
 		/>
@@ -73,30 +73,39 @@
 
 	<nav class="tabs" aria-label={m.nav_label()}>
 		<a href={resolve('/(app)')} aria-current={view === 'notes' ? 'true' : undefined}>
-			{m.tab_notes({ count: activeNotes.length })}
+			{m.tab_notes({ count: notes.counts.notes })}
 		</a>
 		<a href={resolve('/(app)/trash')} aria-current={view === 'trash' ? 'true' : undefined}>
-			{m.tab_trash({ count: trashedNotes.length })}
+			{m.tab_trash({ count: notes.counts.trash })}
 		</a>
 	</nav>
 
 	<div class="list-area">
-		{#if visibleNotes.length > 0}
-			<ul class="list">
-				{#each visibleNotes as note (note.id)}
-					<NoteListItem
-						{note}
-						date={view === 'trash' && note.deletedAt ? note.deletedAt : note.updatedAt}
-						inTrash={view === 'trash'}
-						selected={note.id === selectedId}
-					/>
-				{/each}
-			</ul>
-		{:else if viewNotes.length > 0}
-			<EmptyState
-				title={m.empty_search_title()}
-				text={m.empty_search_text({ query: query.trim() })}
-			>
+		{#if !ready}
+			<!-- Carregando: a área fica vazia por um instante -->
+		{:else if notes.items.length > 0}
+			<!--
+				{#key}: ao trocar de aba a lista é recriada inteira, sem animar item por item.
+				Dentro da mesma aba, cada item entra e sai com fade, e os outros deslizam
+				para o novo lugar (flip), por exemplo quando a nota editada sobe para o topo.
+				preload "tap": a nota é buscada ao tocar/clicar, não ao passar o mouse.
+			-->
+			{#key notes.itemsAreTrash}
+				<ul class="list" data-sveltekit-preload-data="tap">
+					{#each notes.items as note (note.id)}
+						<li animate:flip={{ duration }} transition:fade={{ duration }}>
+							<NoteListItem
+								{note}
+								date={view === 'trash' && note.deletedAt ? note.deletedAt : note.updatedAt}
+								inTrash={view === 'trash'}
+								selected={note.id === selectedId}
+							/>
+						</li>
+					{/each}
+				</ul>
+			{/key}
+		{:else if notes.query}
+			<EmptyState title={m.empty_search_title()} text={m.empty_search_text({ query: notes.query })}>
 				{#snippet icon()}<SearchX size={28} />{/snippet}
 			</EmptyState>
 		{:else if view === 'trash'}
@@ -117,9 +126,10 @@
 		</div>
 		<div class="controls">
 			<ThemeToggle />
-			<LanguageSelect />
+			<!-- Trocar o idioma recarrega a página: antes, salva a nota aberta -->
+			<LanguageSelect beforeChange={() => app.flush()} />
 			<span class="spacer"></span>
-			<Button variant="ghost" onclick={logout}>
+			<Button variant="ghost" onclick={() => app.logout()}>
 				<LogOut size={16} />
 				{m.logout()}
 			</Button>

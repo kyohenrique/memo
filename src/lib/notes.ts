@@ -61,9 +61,3 @@ export function countWords(content: string): number {
 	const text = content.trim();
 	return text ? text.split(/\s+/).length : 0;
 }
-
-/** Busca simples no texto, sem diferenciar maiúsculas de minúsculas. */
-export function noteMatches(note: Note, query: string): boolean {
-	const normalized = query.trim().toLocaleLowerCase();
-	return normalized === '' || note.content.toLocaleLowerCase().includes(normalized);
-}

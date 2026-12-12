@@ -140,3 +140,67 @@ a {
 		scroll-behavior: auto !important;
 	}
 }
+
+/*
+ * Celular: lista e nota deslizam (View Transitions). O layout da área logada marca o
+ * sentido em <html data-nav-direction="forward|back"> só durante a navegação; sem essa
+ * marca (ex.: trocar o tema), a transição é o fade padrão do navegador.
+ */
+@media (max-width: 767px) {
+	:root[data-nav-direction]::view-transition-old(root),
+	:root[data-nav-direction]::view-transition-new(root) {
+		animation-duration: 250ms;
+		animation-timing-function: ease-out;
+	}
+
+	:root[data-nav-direction='forward']::view-transition-old(root) {
+		animation-name: slide-out-to-left;
+	}
+
+	:root[data-nav-direction='forward']::view-transition-new(root) {
+		animation-name: slide-in-from-right;
+	}
+
+	:root[data-nav-direction='back']::view-transition-old(root) {
+		animation-name: slide-out-to-right;
+	}
+
+	:root[data-nav-direction='back']::view-transition-new(root) {
+		animation-name: slide-in-from-left;
+	}
+}
+
+@keyframes slide-in-from-right {
+	from {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes slide-out-to-left {
+	to {
+		transform: translateX(-30%);
+		opacity: 0;
+	}
+}
+
+@keyframes slide-in-from-left {
+	from {
+		transform: translateX(-30%);
+		opacity: 0;
+	}
+}
+
+@keyframes slide-out-to-right {
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* As transições de página também respeitam quem pede menos movimento */
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}

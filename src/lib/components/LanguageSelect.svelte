@@ -9,12 +9,21 @@
 		pt: m.language_pt
 	};
 
+	type Props = {
+		/** Roda antes de recarregar a página (na área logada: salvar a nota aberta) */
+		beforeChange?: () => Promise<unknown>;
+	};
+
+	let { beforeChange }: Props = $props();
+
 	const currentLocale = getLocale();
 
 	async function handleChange(event: Event & { currentTarget: HTMLSelectElement }) {
 		const value = event.currentTarget.value;
+		if (!isLocale(value)) return;
+		await beforeChange?.();
 		// Grava a escolha no cookie e recarrega a página no novo idioma
-		if (isLocale(value)) await setLocale(value);
+		await setLocale(value);
 	}
 </script>
 

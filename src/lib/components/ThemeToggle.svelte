@@ -2,6 +2,7 @@
 	import Monitor from '@lucide/svelte/icons/monitor';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { m } from '#lib/paraglide/messages.js';
 	import { applyThemePreference, readThemePreference, type ThemePreference } from '#lib/theme.js';
 	import Button from './Button.svelte';
@@ -24,7 +25,13 @@
 
 	function cycleTheme() {
 		preference = NEXT[preference];
-		applyThemePreference(preference);
+		const apply = () => applyThemePreference(preference);
+		// View Transitions: o navegador tira uma "foto" da tela e funde as cores antigas nas novas
+		if (document.startViewTransition && !prefersReducedMotion.current) {
+			document.startViewTransition(apply);
+		} else {
+			apply();
+		}
 	}
 </script>
 

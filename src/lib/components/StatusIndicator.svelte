@@ -1,8 +1,5 @@
-<script module lang="ts">
-	export type SaveStatus = 'unsaved' | 'saving' | 'saved';
-</script>
-
 <script lang="ts">
+	import type { SaveStatus } from '#lib/note-editor.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { status }: { status: SaveStatus } = $props();
@@ -34,17 +31,28 @@
 		width: var(--space-2);
 		height: var(--space-2);
 		border-radius: 50%;
+		/* A cor do ponto muda devagar entre um estado e outro */
+		transition: background-color 200ms ease;
 	}
 
 	.unsaved {
 		background: var(--color-unsaved);
 	}
 
+	/* Salvando: o ponto roxo pulsa */
 	.saving {
 		background: var(--color-accent);
+		animation: pulse 1s ease-in-out infinite;
 	}
 
 	.saved {
 		background: var(--color-saved);
+	}
+
+	@keyframes pulse {
+		50% {
+			opacity: 0.35;
+			transform: scale(0.75);
+		}
 	}
 </style>

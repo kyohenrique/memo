@@ -19,15 +19,19 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
 	);
 }
 
-/** Faz a requisição e devolve os dados ou o erro, sem lançar exceção */
+/**
+ * Faz a requisição e devolve os dados ou o erro, sem lançar exceção.
+ * `fetchFn`: dentro de uma função `load`, passar o `fetch` que o SvelteKit entrega.
+ */
 export async function apiRequest<T = undefined>(
 	url: string,
 	method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-	body?: unknown
+	body?: unknown,
+	fetchFn: typeof fetch = fetch
 ): Promise<ApiResult<T>> {
 	let response: Response;
 	try {
-		response = await fetch(url, {
+		response = await fetchFn(url, {
 			method,
 			headers: body === undefined ? undefined : { 'content-type': 'application/json' },
 			body: body === undefined ? undefined : JSON.stringify(body)
