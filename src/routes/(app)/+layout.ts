@@ -1,13 +1,14 @@
-import { fakeUser, getFakeNotes } from '#lib/fake-notes.js';
+import { getFakeNotes } from '#lib/fake-notes.js';
 import type { LayoutLoad } from './$types';
 
 // A área logada é renderizada só no navegador (SPA): ela é privada (não precisa de SEO)
 // e depende do navegador (fuso horário nas datas, localStorage do rascunho e do tema).
 export const ssr = false;
 
-export const load: LayoutLoad = ({ url }) => {
+// `data` vem do +layout.server.ts (a pessoa logada). As notas ainda são falsas até a etapa 6.
+export const load: LayoutLoad = ({ data, url }) => {
 	return {
-		user: fakeUser,
+		...data,
 		notes: getFakeNotes(url)
 	};
 };

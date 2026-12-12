@@ -1,0 +1,34 @@
+// Texto, no idioma atual, para cada código de erro da API.
+import type { FieldErrorCode } from './api.js';
+import type { ClientError } from './api-client.js';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './auth.js';
+import { m } from './paraglide/messages.js';
+
+function fieldErrorMessage(code: FieldErrorCode): string {
+	switch (code) {
+		case 'INVALID_EMAIL':
+			return m.api_error_invalid_email();
+		case 'PASSWORD_TOO_SHORT':
+			return m.api_error_password_too_short({ min: PASSWORD_MIN_LENGTH });
+		case 'PASSWORD_TOO_LONG':
+			return m.api_error_password_too_long({ max: PASSWORD_MAX_LENGTH });
+	}
+}
+
+export function errorMessage(error: ClientError): string {
+	const fieldError = error.fields?.email ?? error.fields?.password;
+	if (fieldError) return fieldErrorMessage(fieldError);
+
+	switch (error.code) {
+		case 'INVALID_CREDENTIALS':
+			return m.api_error_invalid_credentials();
+		case 'EMAIL_TAKEN':
+			return m.api_error_email_taken();
+		case 'RATE_LIMITED':
+			return m.api_error_rate_limited();
+		case 'NETWORK_ERROR':
+			return m.api_error_network();
+		default:
+			return m.api_error_unexpected();
+	}
+}

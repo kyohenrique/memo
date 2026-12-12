@@ -1,14 +1,35 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { apiRequest, type ClientError } from '#lib/api-client.js';
+	import { PASSWORD_MAX_LENGTH } from '#lib/auth.js';
 	import Button from '#lib/components/Button.svelte';
 	import TextField from '#lib/components/TextField.svelte';
+	import { errorMessage } from '#lib/error-messages.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// Ainda sem backend: enviar o formulário só abre o app.
-	async function handleSubmit(event: SubmitEvent) {
+	let error = $state<ClientError | null>(null);
+	let submitting = $state(false);
+
+	async function handleSubmit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
-		await goto(resolve('/(app)'));
+		if (submitting) return;
+		submitting = true;
+		error = null;
+
+		const form = new FormData(event.currentTarget);
+		const result = await apiRequest(resolve('/api/auth/login'), 'POST', {
+			email: form.get('email'),
+			password: form.get('password')
+		});
+
+		if (result.ok) {
+			// O servidor já gravou o cookie da sessão: é só abrir o app
+			await goto(resolve('/(app)'), { invalidateAll: true });
+			return;
+		}
+		error = result.error;
+		submitting = false;
 	}
 </script>
 
@@ -25,9 +46,15 @@
 		type="password"
 		name="password"
 		autocomplete="current-password"
+		maxlength={PASSWORD_MAX_LENGTH}
 		required
 	/>
-	<Button type="submit" variant="primary" fullWidth>{m.auth_login_button()}</Button>
+	{#if error}
+		<p class="error" role="alert">{errorMessage(error)}</p>
+	{/if}
+	<Button type="submit" variant="primary" fullWidth disabled={submitting}>
+		{m.auth_login_button()}
+	</Button>
 </form>
 
 <p class="switch">
@@ -46,6 +73,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+	}
+
+	.error {
+		font-size: var(--text-sm);
+		color: var(--color-danger-text);
 	}
 
 	.switch {

@@ -1,14 +1,35 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { apiRequest, type ClientError } from '#lib/api-client.js';
+	import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '#lib/auth.js';
 	import Button from '#lib/components/Button.svelte';
 	import TextField from '#lib/components/TextField.svelte';
+	import { errorMessage } from '#lib/error-messages.js';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// Ainda sem backend: enviar o formulário só abre o app.
-	async function handleSubmit(event: SubmitEvent) {
+	let error = $state<ClientError | null>(null);
+	let submitting = $state(false);
+
+	async function handleSubmit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
-		await goto(resolve('/(app)'));
+		if (submitting) return;
+		submitting = true;
+		error = null;
+
+		const form = new FormData(event.currentTarget);
+		const result = await apiRequest(resolve('/api/auth/signup'), 'POST', {
+			email: form.get('email'),
+			password: form.get('password')
+		});
+
+		if (result.ok) {
+			// Conta criada e sessão já aberta pelo servidor
+			await goto(resolve('/(app)'), { invalidateAll: true });
+			return;
+		}
+		error = result.error;
+		submitting = false;
 	}
 </script>
 
@@ -26,10 +47,16 @@
 		type="password"
 		name="password"
 		autocomplete="new-password"
-		minlength={8}
+		minlength={PASSWORD_MIN_LENGTH}
+		maxlength={PASSWORD_MAX_LENGTH}
 		required
 	/>
-	<Button type="submit" variant="primary" fullWidth>{m.auth_signup_button()}</Button>
+	{#if error}
+		<p class="error" role="alert">{errorMessage(error)}</p>
+	{/if}
+	<Button type="submit" variant="primary" fullWidth disabled={submitting}>
+		{m.auth_signup_button()}
+	</Button>
 </form>
 
 <p class="switch">
@@ -48,6 +75,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+	}
+
+	.error {
+		font-size: var(--text-sm);
+		color: var(--color-danger-text);
 	}
 
 	.switch {

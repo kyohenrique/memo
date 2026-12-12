@@ -7,6 +7,7 @@
 	import Trash from '@lucide/svelte/icons/trash';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { apiRequest } from '#lib/api-client.js';
 	import { noteMatches, type Note } from '#lib/notes.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import AccountMenu from './AccountMenu.svelte';
@@ -44,9 +45,10 @@
 	const viewNotes = $derived(view === 'trash' ? trashedNotes : activeNotes);
 	const visibleNotes = $derived(viewNotes.filter((note) => noteMatches(note, query)));
 
-	// Ainda sem backend: "Sair" só volta para a tela de login.
+	// Encerra a sessão no servidor (que também apaga o cookie) e volta para o login
 	async function logout() {
-		await goto(resolve('/(auth)/login'));
+		await apiRequest(resolve('/api/auth/logout'), 'POST');
+		await goto(resolve('/(auth)/login'), { invalidateAll: true });
 	}
 </script>
 

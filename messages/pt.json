@@ -62,5 +62,13 @@
 	"error_not_found_text": "Esta página não existe ou foi removida.",
 	"error_generic_title": "Algo deu errado",
 	"error_generic_text": "Tente de novo daqui a pouco.",
-	"error_back": "Voltar para as notas"
+	"error_back": "Voltar para as notas",
+	"api_error_invalid_credentials": "E-mail ou senha incorretos.",
+	"api_error_email_taken": "Já existe uma conta com este e-mail.",
+	"api_error_rate_limited": "Muitas tentativas. Espere alguns minutos e tente de novo.",
+	"api_error_invalid_email": "Digite um e-mail válido.",
+	"api_error_password_too_short": "A senha precisa ter pelo menos {min} caracteres.",
+	"api_error_password_too_long": "A senha pode ter no máximo {max} caracteres.",
+	"api_error_network": "Não foi possível conectar. Confira sua internet e tente de novo.",
+	"api_error_unexpected": "Algo deu errado. Tente de novo."
 }

@@ -62,5 +62,13 @@
 	"error_not_found_text": "This page doesn't exist or was removed.",
 	"error_generic_title": "Something went wrong",
 	"error_generic_text": "Please try again in a moment.",
-	"error_back": "Back to notes"
+	"error_back": "Back to notes",
+	"api_error_invalid_credentials": "Incorrect email or password.",
+	"api_error_email_taken": "There is already an account with this email.",
+	"api_error_rate_limited": "Too many attempts. Wait a few minutes and try again.",
+	"api_error_invalid_email": "Enter a valid email address.",
+	"api_error_password_too_short": "The password needs at least {min} characters.",
+	"api_error_password_too_long": "The password can have at most {max} characters.",
+	"api_error_network": "Could not connect. Check your internet connection and try again.",
+	"api_error_unexpected": "Something went wrong. Try again."
 }

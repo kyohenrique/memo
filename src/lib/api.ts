@@ -1,0 +1,20 @@
+// Formato dos erros da API, compartilhado entre o servidor e o navegador.
+// A API responde só com códigos; quem mostra o texto (já traduzido) é o navegador.
+
+export type ApiErrorCode =
+	| 'INVALID_REQUEST' // o corpo não é JSON
+	| 'INVALID_INPUT' // dados em formato errado (detalhes em `fields`)
+	| 'INVALID_CREDENTIALS' // e-mail ou senha errados (de propósito, não diz qual dos dois)
+	| 'EMAIL_TAKEN' // já existe uma conta com esse e-mail
+	| 'UNAUTHORIZED' // precisa estar logado
+	| 'RATE_LIMITED'; // requisições demais: tentar de novo mais tarde
+
+export type FieldErrorCode = 'INVALID_EMAIL' | 'PASSWORD_TOO_SHORT' | 'PASSWORD_TOO_LONG';
+
+export type FieldErrors = Partial<Record<'email' | 'password', FieldErrorCode>>;
+
+/** Corpo de toda resposta de erro da API */
+export type ApiErrorBody = {
+	error: ApiErrorCode;
+	fields?: FieldErrors;
+};

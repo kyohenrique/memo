@@ -32,6 +32,9 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
+					// Alguns testes usam o banco (Neon) pela internet; o primeiro acesso depois
+					// de um tempo parado pode demorar alguns segundos ("acordar" o banco)
+					testTimeout: 30_000,
 					include: ['src/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}

@@ -81,8 +81,6 @@ const fakeNotes: Note[] = [
 	}
 ];
 
-export const fakeUser = { email: 'you@example.com' };
-
 export function getFakeNotes(url: URL): Note[] {
 	return url.searchParams.has('empty') ? [] : fakeNotes;
 }
