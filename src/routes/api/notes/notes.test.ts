@@ -11,6 +11,8 @@ import { RATE_LIMITS } from '#lib/server/rate-limit.js';
 import * as collection from './+server.js';
 import * as single from './[id]/+server.js';
 import * as restore from './[id]/restore/+server.js';
+import * as permanent from './[id]/permanent/+server.js';
+import * as trashRoute from '../trash/+server.js';
 
 type NoteJson = {
 	id: string;
@@ -72,7 +74,10 @@ function apiAs(user: AuthUser | null) {
 		save: async (id: string, body: unknown) =>
 			single.PUT(event('PUT', `/api/notes/${id}`, { id, body })),
 		trash: async (id: string) => single.DELETE(event('DELETE', `/api/notes/${id}`, { id })),
-		restore: async (id: string) => restore.POST(event('POST', `/api/notes/${id}/restore`, { id }))
+		restore: async (id: string) => restore.POST(event('POST', `/api/notes/${id}/restore`, { id })),
+		purge: async (id: string) =>
+			permanent.DELETE(event('DELETE', `/api/notes/${id}/permanent`, { id })),
+		emptyTrash: async () => trashRoute.DELETE(event('DELETE', '/api/trash'))
 	};
 }
 
@@ -145,7 +150,9 @@ describe('permissions', () => {
 			anonymous.get(id),
 			anonymous.save(id, { content: 'x', updatedAt: new Date().toISOString() }),
 			anonymous.trash(id),
-			anonymous.restore(id)
+			anonymous.restore(id),
+			anonymous.purge(id),
+			anonymous.emptyTrash()
 		]);
 		for (const response of responses) {
 			expect(response.status).toBe(401);
@@ -479,5 +486,77 @@ describe('storage limits', () => {
 		// Liberou 2 bytes: agora cabe uma nota com 2 letras
 		expect((await api.create({ content: 'ab' })).status).toBe(201);
 		expect((await api.create({ content: 'a' })).status).toBe(403);
+	});
+});
+
+describe('delete forever', () => {
+	it('deletes forever only a note that is already in the trash', async () => {
+		const api = apiAs(await newUser());
+		const note = await createNoteAs(api, 'Rascunho antigo');
+		const notFound = { error: 'NOTE_NOT_FOUND' };
+
+		// Ativa: não apaga de vez (tem de passar pela lixeira antes)
+		const active = await api.purge(note.id);
+		expect(active.status).toBe(404);
+		expect(await active.json()).toEqual(notFound);
+		expect(await readFromDatabase(note.id)).toBeDefined();
+
+		expect((await api.trash(note.id)).status).toBe(200);
+		const purged = await api.purge(note.id);
+		expect(purged.status).toBe(204);
+		expect(await readFromDatabase(note.id)).toBeUndefined();
+		expect((await api.get(note.id)).status).toBe(404);
+
+		// Pedido repetido: a nota já não existe
+		expect((await api.purge(note.id)).status).toBe(404);
+		// Id que não é UUID nem chega ao banco
+		expect((await api.purge('not-a-uuid')).status).toBe(404);
+	});
+
+	it('nobody deletes forever a note of someone else', async () => {
+		const ana = apiAs(await newUser());
+		const bia = apiAs(await newUser());
+		const note = await createNoteAs(ana, 'Segredo da Ana');
+		await ana.trash(note.id);
+
+		const attempt = await bia.purge(note.id);
+		expect(attempt.status).toBe(404);
+		expect(await attempt.json()).toEqual({ error: 'NOTE_NOT_FOUND' });
+
+		// A Bia esvazia a lixeira dela: a da Ana continua igual
+		expect(await json(await bia.emptyTrash())).toEqual({ deleted: 0 });
+		expect((await readFromDatabase(note.id))?.deletedAt).not.toBeNull();
+	});
+
+	it('empties the trash and keeps the active notes', async () => {
+		const api = apiAs(await newUser());
+		const kept = await createNoteAs(api, 'Fica');
+		for (const content of ['Some 1', 'Some 2']) {
+			const note = await createNoteAs(api, content);
+			await api.trash(note.id);
+		}
+
+		const emptied = await api.emptyTrash();
+		expect(emptied.status).toBe(200);
+		expect(await emptied.json()).toEqual({ deleted: 2 });
+
+		const list = await json<ListJson>(await api.list());
+		expect(list.counts).toEqual({ notes: 1, trash: 0 });
+		expect(list.notes.map((note) => note.id)).toEqual([kept.id]);
+
+		// Lixeira já vazia não é erro
+		expect(await json(await api.emptyTrash())).toEqual({ deleted: 0 });
+	});
+
+	it('frees space for new notes', async () => {
+		const user = await newUser();
+		const api = apiAs(user);
+		await db.execute(sql`
+			INSERT INTO notes (user_id, content, deleted_at)
+			SELECT ${user.id}, 'Na lixeira', now() FROM generate_series(1, ${MAX_NOTES_PER_USER}::int)`);
+		expect((await api.create({})).status).toBe(403);
+
+		expect(await json(await api.emptyTrash())).toEqual({ deleted: MAX_NOTES_PER_USER });
+		expect((await api.create({})).status).toBe(201);
 	});
 });

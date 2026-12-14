@@ -1,17 +1,21 @@
 // Estado compartilhado da área logada: a lista, os avisos, a nota aberta e as ações que
-// envolvem mais de uma parte da tela (criar, mover para a lixeira, restaurar, sair, excluir a conta).
-// Chega aos componentes por contexto (createContext), não por uma variável global.
+// envolvem mais de uma parte da tela (criar, mover para a lixeira, restaurar, apagar de vez,
+// sair, excluir a conta). Chega aos componentes por contexto (createContext), não por uma
+// variável global.
 import { createContext } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { page } from '$app/state';
 import { apiRequest, type ClientError } from './api-client.js';
 import type { AuthUser } from './auth.js';
 import { removeAllDrafts, removeDraft } from './drafts.js';
 import { errorMessage } from './error-messages.js';
+import { formatNumber, pluralForm } from './format.js';
 import type { NoteEditor } from './note-editor.svelte.js';
-import { createNote, restoreNote, trashNote } from './notes-api.js';
+import { createNote, emptyTrash, purgeNote, restoreNote, trashNote } from './notes-api.js';
 import { NotesStore } from './notes-store.svelte.js';
 import { m } from './paraglide/messages.js';
+import { getLocale } from './paraglide/runtime.js';
 import { waitForAllPendingSaves } from './pending-saves.js';
 import { Toasts } from './toasts.svelte.js';
 
@@ -108,6 +112,56 @@ export class AppState {
 		if (!result.ok) return;
 		if (result.data) await restoreNote(id);
 		void this.notes.reload();
+	}
+
+	/**
+	 * Apaga de vez uma nota da lixeira e volta para a lista da lixeira (sem "Desfazer": não há
+	 * como desfazer). Devolve o erro para a janela de confirmação mostrar, ou `null` se acabou.
+	 */
+	async purgeNote(id: string): Promise<ClientError | null> {
+		const result = await purgeNote(id);
+		if (!result.ok) {
+			const { error } = result;
+			// Sessão vencida: o reportError já leva para o login
+			if (error.code === 'UNAUTHORIZED') {
+				this.reportError(error);
+				return null;
+			}
+			if (error.code !== 'NOTE_NOT_FOUND') return error;
+			// A nota já não está na lixeira (apagada ou restaurada em outro aparelho): nada foi
+			// apagado aqui. Avisa, recarrega a lista e volta para a lixeira.
+			this.toasts.show(m.toast_not_in_trash());
+		} else {
+			this.toasts.show(m.toast_purged());
+		}
+		removeDraft(this.user.id, id);
+		void this.notes.reload();
+		await goto(resolve('/(app)/trash'));
+		return null;
+	}
+
+	/** Esvazia a lixeira. Devolve o erro para a janela de confirmação mostrar, ou `null`. */
+	async emptyTrash(): Promise<ClientError | null> {
+		const result = await emptyTrash();
+		if (!result.ok) {
+			// Sessão vencida: o reportError já leva para o login
+			if (result.error.code !== 'UNAUTHORIZED') return result.error;
+			this.reportError(result.error);
+			return null;
+		}
+
+		void this.notes.reload();
+		// A nota aberta estava na lixeira: ela não existe mais
+		if (page.route.id === '/(app)/trash/[id]') await goto(resolve('/(app)/trash'));
+
+		const locale = getLocale();
+		const count = formatNumber(result.data, locale);
+		this.toasts.show(
+			pluralForm(result.data, locale) === 'one'
+				? m.toast_trash_emptied_one({ count })
+				: m.toast_trash_emptied_other({ count })
+		);
+		return null;
 	}
 
 	async logout(): Promise<void> {

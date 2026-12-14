@@ -218,3 +218,28 @@ export async function restoreNote(userId: string, id: string): Promise<Note | nu
 		.returning(noteColumns);
 	return note ?? null;
 }
+
+/**
+ * Apaga de vez uma nota que está na lixeira. Só funciona na lixeira (`deleted_at` preenchido):
+ * uma nota ativa nunca é apagada de vez por engano, nem se o pedido vier repetido.
+ * `true` se a nota foi apagada.
+ */
+export async function purgeNote(userId: string, id: string): Promise<boolean> {
+	const purged = await db
+		.delete(notes)
+		.where(and(ownNote(userId, id), isNotNull(notes.deletedAt)))
+		.returning({ id: notes.id });
+	return purged.length > 0;
+}
+
+/**
+ * Esvazia a lixeira: apaga de vez todas as notas da pessoa que estão nela, num comando só.
+ * Devolve quantas foram apagadas.
+ */
+export async function emptyTrash(userId: string): Promise<number> {
+	const purged = await db
+		.delete(notes)
+		.where(and(eq(notes.userId, userId), isNotNull(notes.deletedAt)))
+		.returning({ id: notes.id });
+	return purged.length;
+}

@@ -80,3 +80,14 @@ export async function restoreNote(id: string): Promise<ApiResult<Note>> {
 	);
 	return mapResult(result, (data) => toNote(data.note));
 }
+
+/** Apaga de vez uma nota que está na lixeira (204) */
+export async function purgeNote(id: string): Promise<ApiResult<undefined>> {
+	return apiRequest<undefined>(resolve('/api/notes/[id]/permanent', { id }), 'DELETE');
+}
+
+/** Esvazia a lixeira. Devolve quantas notas foram apagadas de vez. */
+export async function emptyTrash(): Promise<ApiResult<number>> {
+	const result = await apiRequest<{ deleted: number }>(resolve('/api/trash'), 'DELETE');
+	return mapResult(result, (data) => data.deleted);
+}

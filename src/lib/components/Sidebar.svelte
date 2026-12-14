@@ -10,9 +10,13 @@
 	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { getApp } from '#lib/app-state.svelte.js';
+	import { formatNumber, pluralForm } from '#lib/format.js';
+	import { TRASH_RETENTION_DAYS } from '#lib/notes.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import AccountMenu from './AccountMenu.svelte';
 	import Button from './Button.svelte';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import LanguageSelect from './LanguageSelect.svelte';
 	import NoteListItem from './NoteListItem.svelte';
@@ -28,15 +32,23 @@
 
 	const app = getApp();
 	const notes = app.notes;
+	const locale = getLocale();
 
 	/** O que está escrito no campo (a busca em si espera a pessoa parar de digitar) */
 	let search = $state('');
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let creating = $state(false);
+	let emptyTrashDialogOpen = $state(false);
 
 	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
 	// Logo depois de trocar de aba, os itens carregados ainda são da outra: não mostra
 	const ready = $derived(notes.itemsAreTrash === (view === 'trash'));
+	// "Esvaziar lixeira" conta todas as notas da lixeira, não só as que a busca mostra
+	const emptyTrashText = $derived(
+		pluralForm(notes.counts.trash, locale) === 'one'
+			? m.empty_trash_dialog_text_one()
+			: m.empty_trash_dialog_text_other({ count: formatNumber(notes.counts.trash, locale) })
+	);
 
 	// Busca no servidor 300 ms depois da última tecla (não uma requisição por letra)
 	function handleSearch() {
@@ -79,6 +91,15 @@
 			{m.tab_trash({ count: notes.counts.trash })}
 		</a>
 	</nav>
+
+	{#if view === 'trash' && notes.counts.trash > 0}
+		<div class="trash-bar">
+			<p>{m.trash_hint({ days: TRASH_RETENTION_DAYS })}</p>
+			<Button variant="ghost" onclick={() => (emptyTrashDialogOpen = true)}>
+				{m.trash_empty()}
+			</Button>
+		</div>
+	{/if}
 
 	<div class="list-area">
 		{#if !ready}
@@ -136,6 +157,15 @@
 		</div>
 	</footer>
 </aside>
+
+<ConfirmDialog
+	bind:open={emptyTrashDialogOpen}
+	title={m.empty_trash_dialog_title()}
+	text={emptyTrashText}
+	confirmLabel={m.trash_empty()}
+	busyLabel={m.dialog_deleting()}
+	onConfirm={() => app.emptyTrash()}
+/>
 
 <style>
 	.sidebar {
@@ -211,6 +241,26 @@
 	.tabs a[aria-current='true'] {
 		background: var(--color-selected);
 		color: var(--color-text);
+	}
+
+	/* Acima da lista da lixeira: quanto tempo as notas ficam e o botão de esvaziar */
+	.trash-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		/* à esquerda, alinhado com o título das notas da lista */
+		padding: 0 var(--space-2) var(--space-2) var(--space-5);
+		font-size: var(--text-sm);
+		color: var(--color-text-secondary);
+	}
+
+	/* Texto vermelho: o botão apaga de vez (a janela de confirmação vem antes) */
+	.trash-bar :global(button),
+	.trash-bar :global(button:hover:not(:disabled)) {
+		padding: 0 var(--space-3);
+		color: var(--color-danger-text);
+		font-size: var(--text-sm);
 	}
 
 	.list-area {

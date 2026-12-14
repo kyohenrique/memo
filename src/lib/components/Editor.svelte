@@ -14,12 +14,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Button from './Button.svelte';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 	import ConflictDialog from './ConflictDialog.svelte';
 	import StatusIndicator from './StatusIndicator.svelte';
 
 	type Props = {
 		note: Note;
-		/** Na lixeira o texto é só leitura e o botão principal é "Restaurar" */
+		/** Na lixeira o texto é só leitura e os botões são "Apagar de vez" e "Restaurar" */
 		inTrash?: boolean;
 	};
 
@@ -41,6 +42,8 @@
 
 	/** Uma ação (lixeira, restaurar, conflito) está em andamento */
 	let busy = $state(false);
+	/** Janela "Apagar esta nota de vez?" aberta */
+	let purgeDialogOpen = $state(false);
 
 	const title = $derived(getNoteTitle(editor.content) || m.note_untitled());
 	const words = $derived(countWords(editor.content));
@@ -127,6 +130,9 @@
 		<div class="actions">
 			{#if inTrash}
 				<span class="badge">{m.editor_in_trash()}</span>
+				<Button variant="secondary" disabled={busy} onclick={() => (purgeDialogOpen = true)}>
+					{m.action_delete_forever()}
+				</Button>
 				<Button
 					variant="primary"
 					disabled={busy}
@@ -185,7 +191,16 @@
 	</footer>
 </div>
 
-{#if !inTrash}
+{#if inTrash}
+	<ConfirmDialog
+		bind:open={purgeDialogOpen}
+		title={m.purge_dialog_title()}
+		text={m.purge_dialog_text()}
+		confirmLabel={m.action_delete_forever()}
+		busyLabel={m.dialog_deleting()}
+		onConfirm={() => app.purgeNote(editor.id)}
+	/>
+{:else}
 	<ConflictDialog
 		open={editor.conflict}
 		{busy}
@@ -309,6 +324,11 @@
 	@media (max-width: 767px) {
 		.toolbar {
 			padding: var(--space-2) var(--space-2) var(--space-2) var(--space-1);
+		}
+
+		/* No celular o "‹ Lixeira" já diz onde a nota está, e falta espaço para os dois botões */
+		.badge {
+			display: none;
 		}
 
 		.back {
