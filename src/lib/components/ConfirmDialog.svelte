@@ -9,8 +9,10 @@
 		open?: boolean;
 		title: string;
 		text: string;
-		/** Texto do botão que confirma (vermelho: a ação não tem volta) */
+		/** Texto do botão que confirma */
 		confirmLabel: string;
+		/** Cor desse botão: vermelho (padrão) quando a ação não tem volta */
+		variant?: 'danger' | 'primary';
 		/** Texto desse botão enquanto a ação roda */
 		busyLabel: string;
 		/** A ação. Devolve o erro para mostrar aqui, ou `null` se deu certo (a janela fecha). */
@@ -22,6 +24,7 @@
 		title,
 		text,
 		confirmLabel,
+		variant = 'danger',
 		busyLabel,
 		onConfirm
 	}: Props = $props();
@@ -92,7 +95,7 @@
 						<!-- O Action do Bits UI não fecha a janela sozinho: ela fecha quando a ação dá certo -->
 						<AlertDialog.Action>
 							{#snippet child({ props: actionProps })}
-								<Button variant="danger" {...actionProps} disabled={busy} onclick={confirm}>
+								<Button {variant} {...actionProps} disabled={busy} onclick={confirm}>
 									{busy ? busyLabel : confirmLabel}
 								</Button>
 							{/snippet}

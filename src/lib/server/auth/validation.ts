@@ -26,8 +26,8 @@ export function toFieldErrors(error: z.ZodError): FieldErrors {
 		const field = issue.path[0];
 		if (field === 'email') {
 			fields.email ??= 'INVALID_EMAIL';
-		} else if (field === 'password') {
-			fields.password ??= issue.code === 'too_big' ? 'PASSWORD_TOO_LONG' : 'PASSWORD_TOO_SHORT';
+		} else if (field === 'password' || field === 'currentPassword' || field === 'newPassword') {
+			fields[field] ??= issue.code === 'too_big' ? 'PASSWORD_TOO_LONG' : 'PASSWORD_TOO_SHORT';
 		}
 	}
 	return fields;
@@ -37,4 +37,11 @@ export function toFieldErrors(error: z.ZodError): FieldErrors {
 // senha errada)
 export const deleteAccountSchema = z.object({
 	password: z.string().max(PASSWORD_MAX_LENGTH)
+});
+
+// Trocar a senha: a atual é conferida como no login (sem tamanho mínimo); a nova segue as
+// regras do cadastro
+export const changePasswordSchema = z.object({
+	currentPassword: z.string().max(PASSWORD_MAX_LENGTH),
+	newPassword: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
 });

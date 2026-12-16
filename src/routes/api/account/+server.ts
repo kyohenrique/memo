@@ -10,7 +10,7 @@ import type { RequestHandler } from './$types';
 export const DELETE: RequestHandler = async ({ request, cookies, locals }) => {
 	// Limite próprio, igual ao do login (5 a cada 15 minutos): sem ele, quem usasse uma
 	// sessão aberta poderia testar senhas aqui à vontade
-	const user = await requireUser(locals, 'deleteAccount');
+	const user = await requireUser(locals, 'confirmPassword');
 	if (user instanceof Response) return user;
 
 	const body = await readJson(request);

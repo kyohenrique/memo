@@ -1,7 +1,8 @@
 import { eq, like, or, sql } from 'drizzle-orm';
 import type { AuthUser } from '#lib/auth.js';
 import { db } from '#lib/server/db/index.js';
-import { rateLimits, users } from '#lib/server/db/schema.js';
+import { rateLimits, sessions, users } from '#lib/server/db/schema.js';
+import type { Session } from './session.js';
 
 /**
  * Cria a conta. Devolve `null` se o e-mail já está em uso.
@@ -33,6 +34,24 @@ export async function getPasswordHash(userId: string): Promise<string | null> {
 		.from(users)
 		.where(eq(users.id, userId));
 	return user?.passwordHash ?? null;
+}
+
+/**
+ * Troca a senha e recomeça as sessões, numa transação só (`db.batch`): grava o hash novo,
+ * apaga todas as sessões da pessoa (inclusive a deste navegador) e cria `session`, a nova
+ * sessão deste navegador. Ou tudo acontece, ou nada: nunca fica a senha nova com as
+ * sessões antigas ainda valendo.
+ */
+export async function changePassword(
+	userId: string,
+	passwordHash: string,
+	session: Session
+): Promise<void> {
+	await db.batch([
+		db.update(users).set({ passwordHash }).where(eq(users.id, userId)),
+		db.delete(sessions).where(eq(sessions.userId, userId)),
+		db.insert(sessions).values(session)
+	]);
 }
 
 /**

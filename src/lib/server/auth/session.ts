@@ -2,7 +2,7 @@
 // O navegador guarda um token aleatório num cookie; o banco guarda só o hash SHA-256 dele,
 // que é o id da sessão. Se o banco vazar, esses hashes não servem para entrar em conta nenhuma.
 import type { Cookies } from '@sveltejs/kit';
-import { and, eq, lte } from 'drizzle-orm';
+import { and, eq, lte, ne } from 'drizzle-orm';
 import type { AuthUser } from '#lib/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { sessions, users } from '#lib/server/db/schema.js';
@@ -56,12 +56,17 @@ export function getSessionStatus(expiresAt: Date, now: number): 'expired' | 'ren
 	return 'valid';
 }
 
-export async function createSession(token: string, userId: string): Promise<Session> {
-	const session: Session = {
+/** Dados de uma sessão nova para o `token` (ainda não gravada no banco) */
+export async function newSession(token: string, userId: string): Promise<Session> {
+	return {
 		id: await hashSessionToken(token),
 		userId,
 		expiresAt: new Date(Date.now() + SESSION_DURATION_MS)
 	};
+}
+
+export async function createSession(token: string, userId: string): Promise<Session> {
+	const session = await newSession(token, userId);
 	await db.insert(sessions).values(session);
 	return session;
 }
@@ -103,6 +108,21 @@ export async function validateSessionToken(token: string): Promise<SessionValida
 
 export async function invalidateSession(sessionId: string): Promise<void> {
 	await db.delete(sessions).where(eq(sessions.id, sessionId));
+}
+
+/**
+ * "Sair dos outros aparelhos": apaga todas as sessões da pessoa, menos a deste navegador.
+ * Quem estava logado em outro lugar recebe 401 no próximo pedido. Devolve quantas acabaram.
+ */
+export async function invalidateOtherSessions(
+	userId: string,
+	currentSessionId: string
+): Promise<number> {
+	const ended = await db
+		.delete(sessions)
+		.where(and(eq(sessions.userId, userId), ne(sessions.id, currentSessionId)))
+		.returning({ id: sessions.id });
+	return ended.length;
 }
 
 /** Limpeza preguiçosa (feita no login): apaga as sessões já vencidas da pessoa */

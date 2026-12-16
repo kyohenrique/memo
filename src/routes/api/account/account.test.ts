@@ -175,7 +175,7 @@ describe('DELETE /api/account', () => {
 	it('allows 5 attempts every 15 minutes, even with the right password after that', async () => {
 		const { user, token } = await newAccount();
 
-		for (let attempt = 0; attempt < RATE_LIMITS.deleteAccount.limit; attempt++) {
+		for (let attempt = 0; attempt < RATE_LIMITS.confirmPassword.limit; attempt++) {
 			const { response } = await deleteAccount(token, { password: `wrong ${attempt}` });
 			expect(response.status).toBe(403);
 		}

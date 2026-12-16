@@ -1,7 +1,7 @@
 // Estado compartilhado da área logada: a lista, os avisos, a nota aberta e as ações que
 // envolvem mais de uma parte da tela (criar, mover para a lixeira, restaurar, apagar de vez,
-// sair, excluir a conta). Chega aos componentes por contexto (createContext), não por uma
-// variável global.
+// sair, trocar a senha, excluir a conta). Chega aos componentes por contexto (createContext),
+// não por uma variável global.
 import { createContext } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
@@ -172,6 +172,51 @@ export class AppState {
 		// Se algo não pôde ser salvo, eles ficam: perder texto seria pior.
 		if (saved) removeAllDrafts(this.user.id);
 		await goto(resolve('/(auth)/login'), { refreshAll: true });
+	}
+
+	/**
+	 * Troca a senha. O servidor encerra todas as sessões e manda um cookie novo para este
+	 * navegador: aqui nada muda, e os outros aparelhos voltam para o login no próximo pedido.
+	 * Devolve o erro para a janela, ou `null` se deu certo.
+	 */
+	async changePassword(currentPassword: string, newPassword: string): Promise<ClientError | null> {
+		const result = await apiRequest(resolve('/api/account/password'), 'PUT', {
+			currentPassword,
+			newPassword
+		});
+		if (!result.ok) {
+			// Sessão vencida: o reportError já leva para o login
+			if (result.error.code !== 'UNAUTHORIZED') return result.error;
+			this.reportError(result.error);
+			return null;
+		}
+		this.toasts.show(m.toast_password_changed());
+		return null;
+	}
+
+	/** Encerra as sessões dos outros aparelhos e navegadores; esta continua */
+	async signOutOthers(): Promise<ClientError | null> {
+		const result = await apiRequest<{ ended: number }>(
+			resolve('/api/auth/sessions/others'),
+			'DELETE'
+		);
+		if (!result.ok) {
+			if (result.error.code !== 'UNAUTHORIZED') return result.error;
+			this.reportError(result.error);
+			return null;
+		}
+
+		const { ended } = result.data;
+		const locale = getLocale();
+		const count = formatNumber(ended, locale);
+		this.toasts.show(
+			ended === 0
+				? m.toast_no_other_sessions()
+				: pluralForm(ended, locale) === 'one'
+					? m.toast_signed_out_others_one({ count })
+					: m.toast_signed_out_others_other({ count })
+		);
+		return null;
 	}
 
 	/**

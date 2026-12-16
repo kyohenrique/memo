@@ -26,7 +26,13 @@ function fieldErrorMessage(code: FieldErrorCode): string {
 }
 
 export function errorMessage(error: ClientError): string {
-	const fieldError = error.fields?.email ?? error.fields?.password ?? error.fields?.content;
+	const { fields } = error;
+	const fieldError =
+		fields?.email ??
+		fields?.password ??
+		fields?.currentPassword ??
+		fields?.newPassword ??
+		fields?.content;
 	if (fieldError) return fieldErrorMessage(fieldError);
 
 	switch (error.code) {

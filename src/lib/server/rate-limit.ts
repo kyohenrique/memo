@@ -22,8 +22,12 @@ export const RATE_LIMITS = {
 	signup: { limit: 5, windowMs: HOUR_MS },
 	/** chave: usuário */
 	saveNote: { limit: 30, windowMs: MINUTE_MS },
-	/** chave: usuário. Igual ao login: a senha também é conferida aqui */
-	deleteAccount: { limit: 5, windowMs: 15 * MINUTE_MS },
+	/**
+	 * chave: usuário. Igual ao login: a senha é conferida aqui. Vale para todas as rotas que
+	 * pedem a senha de novo (excluir a conta, trocar a senha), somadas: quem usa uma sessão
+	 * aberta não ganha 5 tentativas a mais por rota.
+	 */
+	confirmPassword: { limit: 5, windowMs: 15 * MINUTE_MS },
 	/** chave: usuário (demais rotas) */
 	api: { limit: 100, windowMs: MINUTE_MS }
 } satisfies Record<string, RateLimitRule>;
@@ -47,12 +51,18 @@ export async function consumeRateLimit(key: string, rule: RateLimitRule): Promis
 				windowStart: sql`CASE WHEN ${windowEnded} THEN now() ELSE ${rateLimits.windowStart} END`
 			}
 		})
-		.returning({ count: rateLimits.count, windowStart: rateLimits.windowStart });
+		.returning({
+			count: rateLimits.count,
+			windowStart: rateLimits.windowStart,
+			// O "agora" do banco, o mesmo relógio do windowStart. Com o relógio do servidor
+			// (Date.now()), uma diferença entre os dois relógios mudaria o Retry-After.
+			now: sql<Date>`now()`.mapWith(rateLimits.windowStart)
+		});
 
 	if (!row) throw new Error('rate limit upsert returned no row');
 	if (row.count <= rule.limit) return { allowed: true };
 
-	const msLeft = row.windowStart.getTime() + rule.windowMs - Date.now();
+	const msLeft = row.windowStart.getTime() + rule.windowMs - row.now.getTime();
 	return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(msLeft / 1000)) };
 }
 
