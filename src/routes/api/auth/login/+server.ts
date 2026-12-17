@@ -1,6 +1,7 @@
 import { apiError, rateLimitedResponse, readJson } from '#lib/server/api.js';
 import { verifyPasswordOrDummy } from '#lib/server/auth/password.js';
 import { deleteExpiredSessions, startSession } from '#lib/server/auth/session.js';
+import { readUserAgent } from '#lib/server/auth/user-agent.js';
 import { getUserByEmail } from '#lib/server/auth/users.js';
 import { loginSchema, toFieldErrors } from '#lib/server/auth/validation.js';
 import {
@@ -41,6 +42,6 @@ export const POST: RequestHandler = async ({ request, cookies, locals, getClient
 		deleteExpiredRateLimits()
 	]);
 
-	await startSession(cookies, user.id, locals.session);
+	await startSession(cookies, user.id, locals.session, readUserAgent(request));
 	return Response.json({ user: { id: user.id, email: user.email } });
 };

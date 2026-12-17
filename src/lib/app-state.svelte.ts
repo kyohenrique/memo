@@ -194,31 +194,6 @@ export class AppState {
 		return null;
 	}
 
-	/** Encerra as sessões dos outros aparelhos e navegadores; esta continua */
-	async signOutOthers(): Promise<ClientError | null> {
-		const result = await apiRequest<{ ended: number }>(
-			resolve('/api/auth/sessions/others'),
-			'DELETE'
-		);
-		if (!result.ok) {
-			if (result.error.code !== 'UNAUTHORIZED') return result.error;
-			this.reportError(result.error);
-			return null;
-		}
-
-		const { ended } = result.data;
-		const locale = getLocale();
-		const count = formatNumber(ended, locale);
-		this.toasts.show(
-			ended === 0
-				? m.toast_no_other_sessions()
-				: pluralForm(ended, locale) === 'one'
-					? m.toast_signed_out_others_one({ count })
-					: m.toast_signed_out_others_other({ count })
-		);
-		return null;
-	}
-
 	/**
 	 * Exclui a conta (a API confere a senha). Devolve o erro para a janela mostrar, ou `null`
 	 * se deu certo: aí a página já foi para o login.

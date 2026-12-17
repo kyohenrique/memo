@@ -1,6 +1,7 @@
 import { apiError, rateLimitedResponse, readJson } from '#lib/server/api.js';
 import { hashPassword } from '#lib/server/auth/password.js';
 import { startSession } from '#lib/server/auth/session.js';
+import { readUserAgent } from '#lib/server/auth/user-agent.js';
 import { createUser } from '#lib/server/auth/users.js';
 import { signupSchema, toFieldErrors } from '#lib/server/auth/validation.js';
 import { RATE_LIMITS, consumeRateLimit } from '#lib/server/rate-limit.js';
@@ -24,6 +25,6 @@ export const POST: RequestHandler = async ({ request, cookies, locals, getClient
 	const user = await createUser(email, await hashPassword(password));
 	if (!user) return apiError(409, 'EMAIL_TAKEN');
 
-	await startSession(cookies, user.id, locals.session);
+	await startSession(cookies, user.id, locals.session, readUserAgent(request));
 	return Response.json({ user }, { status: 201 });
 };

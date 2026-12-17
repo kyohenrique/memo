@@ -35,7 +35,14 @@ export const sessions = pgTable(
 		userId: uuid('user_id')
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
-		expiresAt: timestamptz('expires_at').notNull()
+		expiresAt: timestamptz('expires_at').notNull(),
+		// Quando a pessoa entrou neste navegador (login, cadastro ou troca de senha)
+		createdAt: timestamptz('created_at').notNull().defaultNow(),
+		// Último uso: gravado no máximo uma vez por hora (ver SESSION_ACTIVITY_INTERVAL_MS)
+		lastUsedAt: timestamptz('last_used_at').notNull().defaultNow(),
+		// Cabeçalho User-Agent do navegador que entrou (cortado em 512 caracteres). A lista de
+		// aparelhos tira dele o navegador e o sistema. Nulo se o navegador não mandou.
+		userAgent: text('user_agent')
 	},
 	(table) => [index('sessions_user_id_idx').on(table.userId)]
 );

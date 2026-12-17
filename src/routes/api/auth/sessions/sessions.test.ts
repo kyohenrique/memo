@@ -1,4 +1,5 @@
-// Testa "trocar a senha" e "sair dos outros aparelhos" chamando os handlers diretamente, com o
+// Testa "trocar a senha", a lista de aparelhos e "sair dos outros aparelhos" chamando os
+// handlers diretamente, com o
 // cookie de sessão num Map (o `locals` é montado com validateSessionToken, como o
 // hooks.server.ts faria). Usa o banco do .env (branch de desenvolvimento) e apaga tudo no final.
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
@@ -10,6 +11,7 @@ import {
 	SESSION_COOKIE_NAME,
 	createSession,
 	generateSessionToken,
+	hashSessionToken,
 	validateSessionToken
 } from '#lib/server/auth/session.js';
 import { getPasswordHash } from '#lib/server/auth/users.js';
@@ -18,6 +20,8 @@ import { rateLimits, sessions, users } from '#lib/server/db/schema.js';
 import { RATE_LIMITS } from '#lib/server/rate-limit.js';
 import * as account from '../../account/+server.js';
 import * as password from '../../account/password/+server.js';
+import * as list from './+server.js';
+import * as one from './[id]/+server.js';
 import * as others from './others/+server.js';
 
 const runId = crypto.randomUUID();
@@ -39,9 +43,9 @@ async function newAccount(): Promise<{ user: AuthUser; token: string }> {
 	return { user, token: await openSession(user.id) };
 }
 
-async function openSession(userId: string): Promise<string> {
+async function openSession(userId: string, userAgent: string | null = null): Promise<string> {
 	const token = generateSessionToken();
-	await createSession(token, userId);
+	await createSession(token, userId, userAgent);
 	return token;
 }
 
@@ -50,7 +54,8 @@ async function call(
 	handler: (event: never) => Response | Promise<Response>,
 	method: string,
 	token: string | null,
-	body?: unknown
+	body?: unknown,
+	params: Record<string, string> = {}
 ) {
 	const jar = new Map<string, string>();
 	if (token) jar.set(SESSION_COOKIE_NAME, token);
@@ -68,6 +73,7 @@ async function call(
 			body: body === undefined ? undefined : JSON.stringify(body)
 		}),
 		cookies,
+		params,
 		locals: { user: validation?.user ?? null, session: validation?.session ?? null }
 	} as unknown as RequestEvent;
 
@@ -78,6 +84,21 @@ async function call(
 const changePassword = (token: string | null, body?: unknown) =>
 	call(password.PUT, 'PUT', token, body);
 const signOutOthers = (token: string | null) => call(others.DELETE, 'DELETE', token);
+const listDevices = (token: string | null) => call(list.GET, 'GET', token);
+const endDevice = (token: string | null, id: string) =>
+	call(one.DELETE, 'DELETE', token, undefined, { id });
+
+const WINDOWS_CHROME =
+	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const IPHONE_SAFARI =
+	'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+
+async function setSession(token: string, values: { lastUsedAt?: Date; expiresAt?: Date }) {
+	await db
+		.update(sessions)
+		.set(values)
+		.where(eq(sessions.id, await hashSessionToken(token)));
+}
 
 async function passwordIs(userId: string, candidate: string): Promise<boolean> {
 	const hash = await getPasswordHash(userId);
@@ -247,5 +268,101 @@ describe('DELETE /api/auth/sessions/others', () => {
 		expect(await second.response.json()).toEqual({ ended: 0 });
 
 		expect(await isValid(other.token)).toBe(true);
+	});
+});
+
+describe('GET /api/auth/sessions', () => {
+	it('needs a session', async () => {
+		const { response } = await listDevices(null);
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({ error: 'UNAUTHORIZED' });
+	});
+
+	it('lists the open sessions of this person, this browser first', async () => {
+		const { user, token } = await newAccount();
+		const hour = 60 * 60 * 1000;
+		const laptop = await openSession(user.id, WINDOWS_CHROME);
+		const phone = await openSession(user.id, IPHONE_SAFARI);
+		await setSession(laptop, { lastUsedAt: new Date(Date.now() - 24 * hour) });
+		await setSession(phone, { lastUsedAt: new Date(Date.now() - 3 * hour) });
+		// Vencida: não aparece
+		const expired = await openSession(user.id, WINDOWS_CHROME);
+		await setSession(expired, { expiresAt: new Date(Date.now() - 1000) });
+		// Outra pessoa: não aparece
+		await newAccount();
+
+		const { response } = await listDevices(token);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { sessions: Record<string, unknown>[] };
+
+		expect(body.sessions.map((device) => [device.id, device.current])).toEqual([
+			[await hashSessionToken(token), true],
+			[await hashSessionToken(phone), false],
+			[await hashSessionToken(laptop), false]
+		]);
+		expect(body.sessions[1]).toMatchObject({ browser: 'Safari', os: 'iOS', mobile: true });
+		expect(body.sessions[2]).toMatchObject({ browser: 'Chrome', os: 'Windows', mobile: false });
+		// Este navegador foi aberto sem User-Agent
+		expect(body.sessions[0]).toMatchObject({ browser: null, os: null, mobile: false });
+		// Só os campos da lista: nem o User-Agent inteiro, nem o dono, nem a validade
+		expect(Object.keys(body.sessions[0] ?? {}).sort()).toEqual([
+			'browser',
+			'createdAt',
+			'current',
+			'id',
+			'lastUsedAt',
+			'mobile',
+			'os'
+		]);
+	});
+});
+
+describe('DELETE /api/auth/sessions/[id]', () => {
+	it('needs a session', async () => {
+		const { response } = await endDevice(null, 'a'.repeat(64));
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({ error: 'UNAUTHORIZED' });
+	});
+
+	it('ends one session of this person and keeps the others', async () => {
+		const { user, token } = await newAccount();
+		const laptop = await openSession(user.id);
+		const phone = await openSession(user.id);
+
+		const first = await endDevice(token, await hashSessionToken(laptop));
+		expect(first.response.status).toBe(204);
+		expect(await isValid(laptop)).toBe(false);
+		expect(await isValid(phone)).toBe(true);
+		expect(await isValid(token)).toBe(true);
+
+		// De novo: já não existe
+		const second = await endDevice(token, await hashSessionToken(laptop));
+		expect(second.response.status).toBe(404);
+		expect(await second.response.json()).toEqual({ error: 'SESSION_NOT_FOUND' });
+	});
+
+	it("never ends another person's session", async () => {
+		const { token } = await newAccount();
+		const other = await newAccount();
+
+		const { response } = await endDevice(token, await hashSessionToken(other.token));
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({ error: 'SESSION_NOT_FOUND' });
+		expect(await isValid(other.token)).toBe(true);
+	});
+
+	it('does not end this browser (that is what "Sign out" is for)', async () => {
+		const { token } = await newAccount();
+		const { response } = await endDevice(token, await hashSessionToken(token));
+		expect(response.status).toBe(404);
+		expect(await isValid(token)).toBe(true);
+	});
+
+	it('answers 404 for an id that is not a session id', async () => {
+		const { token } = await newAccount();
+		for (const id of ['not-an-id', 'A'.repeat(64), token]) {
+			const { response } = await endDevice(token, id);
+			expect(response.status).toBe(404);
+		}
 	});
 });

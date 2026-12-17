@@ -14,3 +14,27 @@ export type AuthUser = {
 	id: string;
 	email: string;
 };
+
+/**
+ * O "último uso" de uma sessão é gravado no máximo uma vez por hora: gravar a cada pedido
+ * seria uma escrita no banco por clique. Para a lista de aparelhos, a hora basta.
+ */
+export const SESSION_ACTIVITY_INTERVAL_MS = 60 * 60 * 1000;
+
+/** Um aparelho (sessão aberta) na lista "Aparelhos conectados" */
+export type DeviceSession = {
+	/** Id da sessão (o hash do token: não serve para entrar na conta) */
+	id: string;
+	/** "Chrome", "Firefox"... ou `null` se não deu para reconhecer */
+	browser: string | null;
+	/** "Windows", "Android"... ou `null` se não deu para reconhecer */
+	os: string | null;
+	/** Celular ou tablet (muda só o ícone) */
+	mobile: boolean;
+	/** Quando a pessoa entrou nesse navegador */
+	createdAt: Date;
+	/** Último uso (gravado no máximo uma vez por hora) */
+	lastUsedAt: Date;
+	/** É este navegador */
+	current: boolean;
+};

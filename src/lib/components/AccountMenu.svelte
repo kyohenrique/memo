@@ -4,17 +4,14 @@
 	import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
 	import UserX from '@lucide/svelte/icons/user-x';
 	import { DropdownMenu } from 'bits-ui';
-	import { getApp } from '#lib/app-state.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from './Button.svelte';
 	import ChangePasswordDialog from './ChangePasswordDialog.svelte';
-	import ConfirmDialog from './ConfirmDialog.svelte';
 	import DeleteAccountDialog from './DeleteAccountDialog.svelte';
-
-	const app = getApp();
+	import DevicesDialog from './DevicesDialog.svelte';
 
 	let passwordDialogOpen = $state(false);
-	let signOutOthersDialogOpen = $state(false);
+	let devicesDialogOpen = $state(false);
 	let deleteDialogOpen = $state(false);
 </script>
 
@@ -48,11 +45,11 @@
 								</div>
 							{/snippet}
 						</DropdownMenu.Item>
-						<DropdownMenu.Item onSelect={() => (signOutOthersDialogOpen = true)}>
+						<DropdownMenu.Item onSelect={() => (devicesDialogOpen = true)}>
 							{#snippet child({ props: itemProps })}
 								<div {...itemProps} class="item">
 									<MonitorSmartphone size={16} />
-									{m.account_sign_out_others()}
+									{m.account_devices()}
 								</div>
 							{/snippet}
 						</DropdownMenu.Item>
@@ -77,15 +74,7 @@
 </DropdownMenu.Root>
 
 <ChangePasswordDialog bind:open={passwordDialogOpen} />
-<ConfirmDialog
-	bind:open={signOutOthersDialogOpen}
-	title={m.sign_out_others_dialog_title()}
-	text={m.sign_out_others_dialog_text()}
-	confirmLabel={m.sign_out_others_confirm()}
-	busyLabel={m.dialog_signing_out()}
-	variant="primary"
-	onConfirm={() => app.signOutOthers()}
-/>
+<DevicesDialog bind:open={devicesDialogOpen} />
 <DeleteAccountDialog bind:open={deleteDialogOpen} />
 
 <style>

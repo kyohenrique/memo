@@ -2,10 +2,11 @@
 // O navegador guarda um token aleatório num cookie; o banco guarda só o hash SHA-256 dele,
 // que é o id da sessão. Se o banco vazar, esses hashes não servem para entrar em conta nenhuma.
 import type { Cookies } from '@sveltejs/kit';
-import { and, eq, lte, ne } from 'drizzle-orm';
-import type { AuthUser } from '#lib/auth.js';
+import { and, desc, eq, gt, lte, ne, sql } from 'drizzle-orm';
+import { SESSION_ACTIVITY_INTERVAL_MS, type AuthUser, type DeviceSession } from '#lib/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { sessions, users } from '#lib/server/db/schema.js';
+import { parseUserAgent } from './user-agent.js';
 
 export const SESSION_COOKIE_NAME = 'session';
 
@@ -22,6 +23,9 @@ export type Session = {
 	userId: string;
 	expiresAt: Date;
 };
+
+/** Sessão nova, como é gravada: o Session mais o navegador que entrou (User-Agent) */
+export type NewSession = Session & { userAgent: string | null };
 
 export type SessionValidation = {
 	session: Session;
@@ -56,17 +60,45 @@ export function getSessionStatus(expiresAt: Date, now: number): 'expired' | 'ren
 	return 'valid';
 }
 
+/**
+ * O que gravar no banco quando a sessão é usada no instante `now` (`null` = nada):
+ * a validade nova, se ela estiver perto de vencer, e o último uso, se já passou uma hora.
+ */
+export function getSessionUpdate(
+	expiresAt: Date,
+	lastUsedAt: Date,
+	now: number
+): { expiresAt?: Date; lastUsedAt: Date } | null {
+	const renew = getSessionStatus(expiresAt, now) === 'renew';
+	const stale = now - lastUsedAt.getTime() >= SESSION_ACTIVITY_INTERVAL_MS;
+	if (!renew && !stale) return null;
+	// Já que vai gravar, o último uso vai junto (é a mesma escrita)
+	return renew
+		? { expiresAt: new Date(now + SESSION_DURATION_MS), lastUsedAt: new Date(now) }
+		: { lastUsedAt: new Date(now) };
+}
+
 /** Dados de uma sessão nova para o `token` (ainda não gravada no banco) */
-export async function newSession(token: string, userId: string): Promise<Session> {
+export async function newSession(
+	token: string,
+	userId: string,
+	userAgent: string | null
+): Promise<NewSession> {
 	return {
 		id: await hashSessionToken(token),
 		userId,
-		expiresAt: new Date(Date.now() + SESSION_DURATION_MS)
+		expiresAt: new Date(Date.now() + SESSION_DURATION_MS),
+		userAgent
 	};
 }
 
-export async function createSession(token: string, userId: string): Promise<Session> {
-	const session = await newSession(token, userId);
+/** Grava a sessão nova. A data de entrada e o último uso ficam com o "agora" do banco. */
+export async function createSession(
+	token: string,
+	userId: string,
+	userAgent: string | null = null
+): Promise<NewSession> {
+	const session = await newSession(token, userId, userAgent);
 	await db.insert(sessions).values(session);
 	return session;
 }
@@ -80,6 +112,7 @@ export async function validateSessionToken(token: string): Promise<SessionValida
 	const [row] = await db
 		.select({
 			session: { id: sessions.id, userId: sessions.userId, expiresAt: sessions.expiresAt },
+			lastUsedAt: sessions.lastUsedAt,
 			user: { id: users.id, email: users.email }
 		})
 		.from(sessions)
@@ -87,20 +120,20 @@ export async function validateSessionToken(token: string): Promise<SessionValida
 		.where(eq(sessions.id, sessionId));
 	if (!row) return null;
 
-	const { session, user } = row;
-	const status = getSessionStatus(session.expiresAt, Date.now());
+	const { session, lastUsedAt, user } = row;
+	const now = Date.now();
+	const status = getSessionStatus(session.expiresAt, now);
 
 	if (status === 'expired') {
 		await invalidateSession(session.id);
 		return null;
 	}
 
-	if (status === 'renew') {
-		session.expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
-		await db
-			.update(sessions)
-			.set({ expiresAt: session.expiresAt })
-			.where(eq(sessions.id, session.id));
+	// No máximo uma escrita por hora por sessão (ou quando ela é renovada)
+	const update = getSessionUpdate(session.expiresAt, lastUsedAt, now);
+	if (update) {
+		await db.update(sessions).set(update).where(eq(sessions.id, session.id));
+		if (update.expiresAt) session.expiresAt = update.expiresAt;
 	}
 
 	return { session, user, renewed: status === 'renew' };
@@ -123,6 +156,56 @@ export async function invalidateOtherSessions(
 		.where(and(eq(sessions.userId, userId), ne(sessions.id, currentSessionId)))
 		.returning({ id: sessions.id });
 	return ended.length;
+}
+
+/**
+ * Lista de aparelhos: as sessões ainda válidas da pessoa, com navegador e sistema tirados do
+ * User-Agent. Este navegador vem primeiro; os outros, do uso mais recente para o mais antigo.
+ */
+export async function listDeviceSessions(
+	userId: string,
+	currentSessionId: string
+): Promise<DeviceSession[]> {
+	const rows = await db
+		.select({
+			id: sessions.id,
+			createdAt: sessions.createdAt,
+			lastUsedAt: sessions.lastUsedAt,
+			userAgent: sessions.userAgent
+		})
+		.from(sessions)
+		.where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, sql`now()`)))
+		.orderBy(desc(sessions.lastUsedAt), desc(sessions.createdAt), sessions.id);
+
+	const list = rows.map(({ userAgent, ...row }) => ({
+		...row,
+		...parseUserAgent(userAgent),
+		current: row.id === currentSessionId
+	}));
+	// sort é estável: tirando este navegador do lugar, os outros mantêm a ordem do banco
+	return list.sort((a, b) => Number(b.current) - Number(a.current));
+}
+
+/**
+ * Encerra uma sessão da lista de aparelhos. Só as da própria pessoa, e nunca a deste navegador
+ * (para essa existe "Sair"). Devolve `false` se não havia uma sessão assim.
+ */
+export async function invalidateOtherSession(
+	userId: string,
+	sessionId: string,
+	currentSessionId: string
+): Promise<boolean> {
+	const ended = await db
+		.delete(sessions)
+		.where(
+			and(
+				eq(sessions.id, sessionId),
+				eq(sessions.userId, userId),
+				ne(sessions.id, currentSessionId)
+			)
+		)
+		.returning({ id: sessions.id });
+	return ended.length > 0;
 }
 
 /** Limpeza preguiçosa (feita no login): apaga as sessões já vencidas da pessoa */
@@ -155,10 +238,11 @@ export function deleteSessionCookie(cookies: Cookies): void {
 export async function startSession(
 	cookies: Cookies,
 	userId: string,
-	previous: Session | null
+	previous: Session | null,
+	userAgent: string | null
 ): Promise<void> {
 	if (previous) await invalidateSession(previous.id);
 	const token = generateSessionToken();
-	const session = await createSession(token, userId);
+	const session = await createSession(token, userId, userAgent);
 	setSessionCookie(cookies, token, session.expiresAt);
 }

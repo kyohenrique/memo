@@ -45,3 +45,7 @@ export const changePasswordSchema = z.object({
 	currentPassword: z.string().max(PASSWORD_MAX_LENGTH),
 	newPassword: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
 });
+
+// Id de uma sessão na lista de aparelhos: o hash SHA-256 do token, em hexadecimal.
+// Fora desse formato nem chega ao banco.
+export const sessionIdSchema = z.string().regex(/^[0-9a-f]{64}$/);

@@ -2,6 +2,7 @@
 // Cada execução cria um usuário de teste próprio e apaga tudo no final.
 import { eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SESSION_ACTIVITY_INTERVAL_MS } from '#lib/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { sessions, users } from '#lib/server/db/schema.js';
 import {
@@ -10,6 +11,7 @@ import {
 	createSession,
 	generateSessionToken,
 	getSessionStatus,
+	getSessionUpdate,
 	hashSessionToken,
 	invalidateSession,
 	validateSessionToken
@@ -60,6 +62,30 @@ describe('session status', () => {
 	it('is expired at or after the expiry date', () => {
 		expect(getSessionStatus(new Date(now), now)).toBe('expired');
 		expect(getSessionStatus(new Date(now - 1), now)).toBe('expired');
+	});
+});
+
+describe('session update on use', () => {
+	const now = Date.now();
+	const farFromExpiring = new Date(now + 20 * DAY_MS);
+
+	it('writes nothing when it was used less than an hour ago', () => {
+		expect(getSessionUpdate(farFromExpiring, new Date(now - 59 * 60 * 1000), now)).toBeNull();
+	});
+
+	it('records the last use once an hour has passed', () => {
+		const lastUsedAt = new Date(now - SESSION_ACTIVITY_INTERVAL_MS);
+		expect(getSessionUpdate(farFromExpiring, lastUsedAt, now)).toEqual({
+			lastUsedAt: new Date(now)
+		});
+	});
+
+	it('renews and records the last use in the same write', () => {
+		const closeToExpiring = new Date(now + 10 * DAY_MS);
+		expect(getSessionUpdate(closeToExpiring, new Date(now), now)).toEqual({
+			expiresAt: new Date(now + SESSION_DURATION_MS),
+			lastUsedAt: new Date(now)
+		});
 	});
 });
 
@@ -117,6 +143,33 @@ describe('sessions in the database', () => {
 		const [stored] = await db.select().from(sessions).where(eq(sessions.id, session.id));
 		const expected = Date.now() + SESSION_DURATION_MS;
 		expect(Math.abs((stored?.expiresAt.getTime() ?? 0) - expected)).toBeLessThan(60_000);
+	});
+
+	it('stores the browser (User-Agent) and the sign-in time', async () => {
+		const token = generateSessionToken();
+		const session = await createSession(token, userId, 'Firefox/133.0');
+		const [stored] = await db.select().from(sessions).where(eq(sessions.id, session.id));
+		expect(stored?.userAgent).toBe('Firefox/133.0');
+		expect(Math.abs((stored?.createdAt.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
+		expect(stored?.lastUsedAt.getTime()).toBe(stored?.createdAt.getTime());
+	});
+
+	it('records the last use at most once an hour', async () => {
+		const token = generateSessionToken();
+		const session = await createSession(token, userId);
+		const lastUsed = async () =>
+			(await db.select().from(sessions).where(eq(sessions.id, session.id)))[0]?.lastUsedAt;
+
+		// Usada há 2 horas: o pedido de agora grava o último uso...
+		const twoHoursAgo = new Date(Date.now() - 2 * SESSION_ACTIVITY_INTERVAL_MS);
+		await db.update(sessions).set({ lastUsedAt: twoHoursAgo }).where(eq(sessions.id, session.id));
+		await validateSessionToken(token);
+		const recorded = await lastUsed();
+		expect(Math.abs((recorded?.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
+
+		// ...e o pedido seguinte, logo depois, não grava nada
+		await validateSessionToken(token);
+		expect((await lastUsed())?.getTime()).toBe(recorded?.getTime());
 	});
 
 	it('stops working after logout (invalidateSession)', async () => {

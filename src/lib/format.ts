@@ -9,10 +9,19 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 	['minute', 60]
 ];
 
-/** "há 5 minutos", "ontem", "agora" / "5 minutes ago", "yesterday", "now" */
-export function formatRelativeTime(date: Date, locale: string, now = new Date()): string {
+/**
+ * "há 5 minutos", "ontem", "agora" / "5 minutes ago", "yesterday", "now".
+ * Com `numeric: 'always'`, sempre com número: "há 1 dia" no lugar de "ontem" (para frases como
+ * "Ativo há 1 semana", que ficariam estranhas com "Ativo semana passada").
+ */
+export function formatRelativeTime(
+	date: Date,
+	locale: string,
+	now = new Date(),
+	numeric: 'auto' | 'always' = 'auto'
+): string {
 	const seconds = Math.round((date.getTime() - now.getTime()) / 1000);
-	const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+	const formatter = new Intl.RelativeTimeFormat(locale, { numeric });
 
 	for (const [unit, unitSeconds] of RELATIVE_UNITS) {
 		if (Math.abs(seconds) >= unitSeconds) {
@@ -40,6 +49,11 @@ export function formatListDate(date: Date, locale: string, now = new Date()): st
 	if (date.getFullYear() === now.getFullYear()) {
 		return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(date);
 	}
+	return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
+}
+
+/** Só a data, sem hora: "17 de dez. de 2026" / "Dec 17, 2026" */
+export function formatDate(date: Date, locale: string): string {
 	return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
 }
 

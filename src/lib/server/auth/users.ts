@@ -2,7 +2,7 @@ import { eq, like, or, sql } from 'drizzle-orm';
 import type { AuthUser } from '#lib/auth.js';
 import { db } from '#lib/server/db/index.js';
 import { rateLimits, sessions, users } from '#lib/server/db/schema.js';
-import type { Session } from './session.js';
+import type { NewSession } from './session.js';
 
 /**
  * Cria a conta. Devolve `null` se o e-mail já está em uso.
@@ -45,7 +45,7 @@ export async function getPasswordHash(userId: string): Promise<string | null> {
 export async function changePassword(
 	userId: string,
 	passwordHash: string,
-	session: Session
+	session: NewSession
 ): Promise<void> {
 	await db.batch([
 		db.update(users).set({ passwordHash }).where(eq(users.id, userId)),

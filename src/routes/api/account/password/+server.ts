@@ -1,6 +1,7 @@
 import { apiError, readJson, requireUser } from '#lib/server/api.js';
 import { hashPassword, verifyPassword } from '#lib/server/auth/password.js';
 import { generateSessionToken, newSession, setSessionCookie } from '#lib/server/auth/session.js';
+import { readUserAgent } from '#lib/server/auth/user-agent.js';
 import { changePassword, getPasswordHash } from '#lib/server/auth/users.js';
 import { changePasswordSchema, toFieldErrors } from '#lib/server/auth/validation.js';
 import type { RequestHandler } from './$types';
@@ -34,7 +35,7 @@ export const PUT: RequestHandler = async ({ request, cookies, locals }) => {
 	// Todas as sessões acabam, inclusive a deste navegador, que recebe um token novo: se a
 	// senha antiga vazou, quem entrou com ela (ou copiou um cookie) perde o acesso
 	const token = generateSessionToken();
-	const session = await newSession(token, user.id);
+	const session = await newSession(token, user.id, readUserAgent(request));
 	await changePassword(user.id, await hashPassword(newPassword), session);
 	setSessionCookie(cookies, token, session.expiresAt);
 	return new Response(null, { status: 204 });

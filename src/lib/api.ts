@@ -12,7 +12,8 @@ export type ApiErrorCode =
 	| 'NOTE_CONFLICT' // a nota mudou no servidor depois que foi carregada
 	| 'WRONG_PASSWORD' // a senha de confirmação (excluir a conta, trocar a senha) não confere
 	| 'NOTE_LIMIT_REACHED' // a pessoa já tem o máximo de notas (contando a lixeira)
-	| 'STORAGE_LIMIT_REACHED'; // o texto de todas as notas passaria do limite de espaço
+	| 'STORAGE_LIMIT_REACHED' // o texto de todas as notas passaria do limite de espaço
+	| 'SESSION_NOT_FOUND'; // o aparelho já foi desconectado, não é desta pessoa ou é este navegador
 
 export type FieldErrorCode =
 	'INVALID_EMAIL' | 'PASSWORD_TOO_SHORT' | 'PASSWORD_TOO_LONG' | 'NOTE_TOO_LONG';
